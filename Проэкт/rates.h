@@ -1,0 +1,39 @@
+#pragma once
+#include <QDate>
+#include <QList>
+#include <QSqlDatabase>
+#include <QString>
+
+struct Rate {
+    QDate date;
+    QString code;
+    double value = 0;
+    QString source;
+};
+
+// Хранилище курсов: одна строка на дату и код валюты.
+class Rates {
+public:
+    bool open(const QString &path);
+    bool archiveDemo();
+    bool put(const Rate &rate);
+    bool save(const QList<Rate> &rates);
+    bool erase(const Rate &rate);
+    bool edit(const Rate &old, const Rate &rate);
+    bool exists(const Rate &rate) const;
+    Rate latest(const QString &code, const QDate &date) const;
+    QList<Rate> list(const QString &code = QString(), int limit = 0) const;
+    QString error() const { return m_error; }
+    QSqlDatabase database() const { return m_db; }
+
+private:
+    QSqlDatabase m_db;
+    mutable QString m_error;
+};
+
+bool valid(const Rate &rate);
+QString dateText(const QDate &date);
+QList<Rate> demoRates();
+QList<Rate> readCbr(const QByteArray &data);
+QByteArray makeJson(const QList<Rate> &rates);
+bool readJson(const QByteArray &data, QList<Rate> &rates);

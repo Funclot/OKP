@@ -1,0 +1,50 @@
+#pragma once
+#include "rates.h"
+#include <QMainWindow>
+
+class Chart;
+class QComboBox;
+class QDateEdit;
+class QDoubleSpinBox;
+class QLabel;
+class QLineEdit;
+class QNetworkAccessManager;
+class QSortFilterProxyModel;
+class QSqlTableModel;
+class QTableView;
+
+// Главное окно: расчёт, таблица истории и график в одном месте.
+class Window : public QMainWindow {
+public:
+    Window(Rates &rates, bool preview = false);
+protected:
+    void closeEvent(QCloseEvent *event) override;
+private:
+    void updateView();
+    void convert();
+    bool selected(Rate &rate) const;
+    void change(bool edit);
+    void removeRate();
+    void loadCbr();
+    void saveFile();
+    void openFile();
+    void setTheme(bool dark);
+    void note(const QString &message);
+
+    Rates &m_rates;
+    Chart *m_chart;
+    QTableView *m_table;
+    QSqlTableModel *m_model;
+    QSortFilterProxyModel *m_filter;
+    QComboBox *m_from;
+    QComboBox *m_to;
+    QComboBox *m_chartCode;
+    QDateEdit *m_date;
+    QDoubleSpinBox *m_amount;
+    QLabel *m_result;
+    QLineEdit *m_find;
+    QNetworkAccessManager *m_net;
+    bool m_loading = false;
+    bool m_dark = false;
+    bool m_preview = false;
+};
