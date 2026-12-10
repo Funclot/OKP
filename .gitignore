@@ -1,0 +1,31 @@
+# Qt Creator, qmake and CMake generated files
+.qtcreator/
+build/
+build-*/
+debug/
+release/
+dist/
+CMakeFiles/
+CMakeCache.txt
+CMakeUserPresets.json
+*.user*
+.qmake.stash
+Makefile*
+moc_*
+qrc_*
+ui_*
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.dylib
+*.sqlite*
+*.log
+
+# Local documents and report drafts
+/отчеты/
+/Проэкт/Тема.md
+/Проэкт/evidence/
+*.docx
+*.pdf
