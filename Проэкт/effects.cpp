@@ -19,6 +19,8 @@ void NumericFilter::attach(QWidget *spin)
 bool NumericFilter::eventFilter(QObject *watched, QEvent *event)
 {
     auto *edit = static_cast<QLineEdit *>(watched);
+    if (event->type() == QEvent::MouseButtonPress)
+        edit->setToolTip(QStringLiteral("Введите число, например 12,5."));
     if (event->type() == QEvent::Drop) return true;
     if (event->type() != QEvent::KeyPress) return false;
     const auto *key = static_cast<QKeyEvent *>(event);
