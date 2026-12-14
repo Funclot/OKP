@@ -1,4 +1,5 @@
 #include "items.h"
+#include <QLineEdit>
 #include <QLocale>
 
 ItemModel::ItemModel(Rates &rates, QObject *parent) : QAbstractListModel(parent), m_rates(rates) {}
@@ -43,4 +44,19 @@ void ItemModel::reload()
     beginResetModel();
     m_rows = m_rates.list();
     endResetModel();
+}
+
+QWidget *ItemDelegate::createEditor(QWidget *parent, const QStyleOptionViewItem &, const QModelIndex &) const
+{
+    return new QLineEdit(parent);
+}
+
+void ItemDelegate::setEditorData(QWidget *editor, const QModelIndex &index) const
+{
+    static_cast<QLineEdit *>(editor)->setText(index.data(Qt::EditRole).toString());
+}
+
+void ItemDelegate::setModelData(QWidget *editor, QAbstractItemModel *model, const QModelIndex &index) const
+{
+    model->setData(index, static_cast<QLineEdit *>(editor)->text(), Qt::EditRole);
 }

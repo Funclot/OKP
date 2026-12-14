@@ -1,6 +1,7 @@
 #pragma once
 #include "rates.h"
 #include <QAbstractListModel>
+#include <QStyledItemDelegate>
 
 class ItemModel : public QAbstractListModel {
 public:
@@ -14,4 +15,12 @@ public:
 private:
     Rates &m_rates;
     QList<Rate> m_rows;
+};
+
+class ItemDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &, const QModelIndex &) const override;
+    void setEditorData(QWidget *editor, const QModelIndex &index) const override;
+    void setModelData(QWidget *editor, QAbstractItemModel *model, const QModelIndex &index) const override;
 };
