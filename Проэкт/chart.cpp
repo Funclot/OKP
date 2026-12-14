@@ -70,7 +70,15 @@ void Chart::paintEvent(QPaintEvent *)
     painter.drawPolyline(points);
     painter.setBrush(accent);
     for (const QPointF &point : points) painter.drawEllipse(point,3,3);
-
+    if (m_point >= 0 && m_point < points.size()) {
+        const QPointF point = points.at(m_point);
+        painter.setPen(QPen(accent, 1, Qt::DashLine));
+        painter.drawLine(QPointF(point.x(), box.top()), QPointF(point.x(), box.bottom()));
+        painter.setPen(text);
+        painter.drawText(QRectF(box.left(), 4, box.width()-5, 22), Qt::AlignRight,
+            QStringLiteral("%1: %2").arg(dateText(m_rates.at(m_point).date))
+                .arg(m_rates.at(m_point).value, 0, 'g', 6));
+    }
 }
 
 void Chart::selectPoint(int x)
