@@ -36,3 +36,39 @@ bool NumericFilter::eventFilter(QObject *watched, QEvent *event)
         if (!ch.isDigit() && ch != edit->locale().decimalPoint()) return true;
     return false;
 }
+
+Spinner::Spinner(QWidget *parent) : QWidget(parent),
+    m_spin(new QPropertyAnimation(this, "angle", this))
+{
+    setFixedSize(24, 24);
+    m_spin->setStartValue(0);
+    m_spin->setEndValue(360);
+    m_spin->setDuration(850);
+    m_spin->setLoopCount(-1);
+    hide();
+}
+
+void Spinner::setAngle(int next)
+{
+    if (m_angle == next) return;
+    m_angle = next;
+    emit angleChanged();
+    update();
+}
+
+void Spinner::setBusy(bool busy)
+{
+    setVisible(busy);
+    if (busy) m_spin->start();
+    else m_spin->stop();
+}
+
+void Spinner::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.translate(rect().center());
+    p.rotate(m_angle);
+    p.setPen(QPen(palette().highlight().color(), 3, Qt::SolidLine, Qt::RoundCap));
+    p.drawArc(QRectF(-8, -8, 16, 16), 0, 245 * 16);
+}

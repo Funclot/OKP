@@ -13,3 +13,20 @@ public:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 };
+
+class Spinner : public QWidget {
+    Q_OBJECT
+    Q_PROPERTY(int angle READ angle WRITE setAngle NOTIFY angleChanged)
+public:
+    explicit Spinner(QWidget *parent);
+    int angle() const { return m_angle; }
+    void setAngle(int next);
+    void setBusy(bool busy);
+signals:
+    void angleChanged();
+protected:
+    void paintEvent(QPaintEvent *) override;
+private:
+    int m_angle = 0;
+    QPropertyAnimation *m_spin;
+};
