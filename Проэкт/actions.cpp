@@ -149,8 +149,8 @@ void Window::openFile()
     if (QMessageBox::question(this, QStringLiteral("Импорт"),
         QStringLiteral("Импортировать курсы? Совпадающие даты и коды будут заменены.")) != QMessageBox::Yes) return;
     m_thread = new QThread(this);
-    m_importer = new Importer;
-    auto *worker = m_importer;
+    m_import = QSharedPointer<ImportState>::create();
+    auto *worker = new Importer(m_import);
     auto *thread = m_thread;
     worker->moveToThread(thread);
     m_progress->setValue(0);
@@ -169,7 +169,7 @@ void Window::openFile()
     connect(worker, &Importer::finished, thread, &QThread::quit, Qt::DirectConnection);
     connect(thread, &QThread::finished, worker, &Importer::deleteLater);
     connect(thread, &QThread::finished, this, [this,thread] {
-        m_importer = nullptr;
+        m_import.clear();
         m_thread = nullptr;
         m_progress->hide();
         thread->deleteLater();

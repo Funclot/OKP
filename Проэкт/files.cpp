@@ -16,13 +16,13 @@
 #include <QTreeView>
 #include <QVBoxLayout>
 
-void Importer::cancel()
+void ImportState::cancel()
 {
     QMutexLocker lock(&m_mutex);
     m_stop = true;
 }
 
-bool Importer::cancelled()
+bool ImportState::cancelled()
 {
     QMutexLocker lock(&m_mutex);
     return m_stop || QThread::currentThread()->isInterruptionRequested();
@@ -37,17 +37,17 @@ void Importer::parse(const QString &path)
         QByteArray data;
         int previous = -1;
         const qint64 size = qMax<qint64>(1, file.size());
-        while (!file.atEnd() && !cancelled()) {
+        while (!file.atEnd() && !m_state->cancelled()) {
             data += file.read(65536);
             if (file.error() != QFile::NoError) break;
             const int percent = int(file.pos() * 95 / size);
             if (percent != previous) { emit progress(percent); previous = percent; }
         }
-        if (!cancelled()) {
+        if (!m_state->cancelled()) {
             QList<Rate> rates;
             if (file.error() != QFile::NoError) emit errorOccurred(file.errorString());
             else if (!readJson(data, rates)) emit errorOccurred(QStringLiteral("Неверный формат JSON курсов."));
-            else if (!cancelled()) { emit progress(100); emit ready(rates); }
+            else if (!m_state->cancelled()) { emit progress(100); emit ready(rates); }
         }
     }
     emit finished();

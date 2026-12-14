@@ -267,7 +267,7 @@ void Window::setTheme(bool dark)
 Window::~Window()
 {
     if (m_thread) {
-        m_thread->requestInterruption();
+        if (m_import) m_import->cancel();
         m_thread->quit();
         m_thread->wait();
     }

@@ -2,11 +2,21 @@
 #include "rates.h"
 #include <QMutex>
 #include <QObject>
+#include <QSharedPointer>
+
+class ImportState {
+public:
+    void cancel();
+    bool cancelled();
+private:
+    QMutex m_mutex;
+    bool m_stop = false;
+};
 
 class Importer : public QObject {
     Q_OBJECT
 public:
-    void cancel();
+    explicit Importer(QSharedPointer<ImportState> state) : m_state(state) {}
 public slots:
     void parse(const QString &path);
 signals:
@@ -15,9 +25,7 @@ signals:
     void ready(QList<Rate> rates);
     void finished();
 private:
-    bool cancelled();
-    QMutex m_mutex;
-    bool m_stop = false;
+    QSharedPointer<ImportState> m_state;
 };
 
 class QWidget;

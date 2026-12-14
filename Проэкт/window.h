@@ -1,10 +1,11 @@
 #pragma once
 #include "rates.h"
 #include <QMainWindow>
+#include <QSharedPointer>
 
 class Chart;
 class Spinner;
-class Importer;
+class ImportState;
 class QThread;
 class QProgressBar;
 class QComboBox;
@@ -42,7 +43,7 @@ private:
     Spinner *m_spinner;
     QProgressBar *m_progress;
     QThread *m_thread = nullptr;
-    Importer *m_importer = nullptr;
+    QSharedPointer<ImportState> m_import;
     QListView *m_table;
     ItemModel *m_model;
     QSortFilterProxyModel *m_filter;
