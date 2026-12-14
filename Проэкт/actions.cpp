@@ -199,3 +199,14 @@ void Window::clearRates()
     updateView();
     note(QStringLiteral("Список очищен."));
 }
+void Window::saveLocal(bool feedback)
+{
+    QString error;
+    if (!writeRates(m_dir + QStringLiteral("/rates.json"), m_rates.list(), error)) {
+        if(feedback) QMessageBox::warning(this, QStringLiteral("Сохранение"), error);
+        else note(error);
+    } else if (feedback) {
+        note(QStringLiteral("Данные сохранены."));
+        toast(centralWidget(), QStringLiteral("Данные сохранены"));
+    }
+}

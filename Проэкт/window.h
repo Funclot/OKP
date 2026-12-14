@@ -21,7 +21,7 @@ class QListView;
 // Главное окно: расчёт, таблица истории и график в одном месте.
 class Window : public QMainWindow {
 public:
-    Window(Rates &rates, bool preview = false);
+    Window(Rates &rates, const QString &dir, bool preview = false);
     ~Window() override;
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -34,11 +34,13 @@ private:
     void clearRates();
     void loadCbr();
     void saveFile();
+    void saveLocal(bool feedback = false);
     void openFile();
     void setTheme(bool dark);
     void note(const QString &message);
 
     Rates &m_rates;
+    QString m_dir;
     Chart *m_chart;
     Spinner *m_spinner;
     QProgressBar *m_progress;

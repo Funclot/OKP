@@ -8,6 +8,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDateEdit>
 #include <QDoubleSpinBox>
@@ -34,7 +35,7 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 
-Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
+Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates), m_dir(dir), m_preview(preview)
 {
     setWindowTitle(QStringLiteral("Конвертер валют"));
     resize(940, 720);
@@ -114,6 +115,8 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
     auto *del = data->addAction(QStringLiteral("Удалить"));
     auto *load = data->addAction(QIcon(QStringLiteral(":/icons/load.svg")), QStringLiteral("Загрузить из ЦБ"));
     load->setObjectName(QStringLiteral("loadCbr"));
+    auto *keep = file->addAction(QStringLiteral("Сохранить данные"));
+    auto *browse = file->addAction(QStringLiteral("Файлы проекта"));
     auto *save = file->addAction(QStringLiteral("Экспорт JSON"));
     auto *open = file->addAction(QStringLiteral("Импорт JSON"));
     auto *quit = file->addAction(QStringLiteral("Выход"));
@@ -131,8 +134,19 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
     };
     addButton(QStringLiteral("Добавить"), add);
     addButton(QStringLiteral("Удалить"), del);
-    addButton(QStringLiteral("Сохранить"), save);
-    addButton(QStringLiteral("Настройки"), theme);
+    addButton(QStringLiteral("Сохранить"), keep);
+    auto *settingsAction = view->addAction(QStringLiteral("Настройки"));
+    addButton(QStringLiteral("Настройки"), settingsAction);
+    connect(settingsAction, &QAction::triggered, this, [this,theme] {
+        FadeDialog dialog(this);
+        dialog.setWindowTitle(QStringLiteral("Настройки"));
+        auto *fields = new QVBoxLayout(&dialog);
+        auto *dark = new QCheckBox(QStringLiteral("Тёмная тема"), &dialog);
+        dark->setChecked(theme->isChecked());
+        fields->addWidget(dark);
+        connect(dark, &QCheckBox::toggled, theme, &QAction::setChecked);
+        dialog.exec();
+    });
     connect(clear, &QAction::triggered, this, &Window::clearRates);
     const auto shortcut = [this](const QKeySequence &key, QAction *action) {
         auto *s = new QShortcut(key, this);
@@ -140,14 +154,20 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
         connect(s, &QShortcut::activated, action, &QAction::trigger);
     };
     shortcut(QKeySequence::New, add);
-    shortcut(QKeySequence::Save, save);
+    shortcut(QKeySequence::Save, keep);
     shortcut(QKeySequence::Find, find);
-    for (QAction *action : { add, edit, del, load, save, open, find, clear })
+    for (QAction *action : { add, edit, del, load, keep, save, open, find, clear })
         connect(action, &QAction::triggered, this, [action] { qInfo().noquote() << action->text(); });
     del->setShortcut(QKeySequence(QStringLiteral("Ctrl+D")));
 
 
 
+    connect(keep, &QAction::triggered, this, [this] { saveLocal(true); });
+    connect(browse, &QAction::triggered, this, [this] { showFiles(this, m_dir); });
+    auto *autosave = new QTimer(this);
+    autosave->setInterval(60000);
+    connect(autosave, &QTimer::timeout, this, [this] { saveLocal(); });
+    autosave->start();
     m_net = new QNetworkAccessManager(this);
     auto *delay = new QTimer(this);
     delay->setSingleShot(true);
@@ -165,8 +185,8 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
     connect(theme, &QAction::toggled, this, &Window::setTheme);
     connect(about, &QAction::triggered, this, [this] {
         QMessageBox::information(this, QStringLiteral("О программе"),
-            QStringLiteral("Учебный проект №22. Курсы указаны за 1 единицу валюты. "
-                           "Демозначения помечены отдельно и не являются курсами ЦБ."));
+            QStringLiteral("Конвертер валют. Курсы указаны за одну единицу валюты. "
+                           "История доступна без интернета после загрузки."));
     });
     for (QComboBox *box : {m_from, m_to})
         connect(box, &QComboBox::currentTextChanged, this, &Window::convert);
@@ -218,6 +238,7 @@ void Window::updateView()
     m_chart->setRates(m_chartCode->currentText(), m_chartCode->count()
         ? m_rates.list(m_chartCode->currentText(),30) : QList<Rate>{});
     convert();
+    saveLocal();
 }
 
 void Window::convert()

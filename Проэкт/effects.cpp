@@ -87,6 +87,7 @@ void FadeDialog::showEvent(QShowEvent *event)
 {
     QDialog::showEvent(event);
     m_closing = false;
+    setEnabled(true);
     setWindowOpacity(0);
     m_fade->setStartValue(0.0);
     m_fade->setEndValue(1.0);
@@ -97,6 +98,7 @@ void FadeDialog::done(int code)
 {
     if (m_closing) return;
     m_closing = true;
+    setEnabled(false);
     setResult(code);
     m_fade->stop();
     m_fade->setStartValue(windowOpacity());

@@ -1,8 +1,10 @@
 #include "window.h"
 #include <QApplication>
 #include <QAction>
+#include <QDateEdit>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFontDatabase>
 #include <QMessageBox>
 #include <QPixmap>
@@ -66,18 +68,43 @@ int main(int argc, char *argv[])
         else QMessageBox::critical(nullptr, QStringLiteral("Ошибка SQLite"), rates.error());
         return 1;
     }
-    Window window(rates, temporary);
+    if (!temporary) {
+        QFile json(dir + QStringLiteral("/rates.json"));
+        if (json.exists()) {
+            QList<Rate> stored;
+            if (!json.open(QIODevice::ReadOnly) || !readJson(json.readAll(), stored, true))
+                QMessageBox::warning(nullptr, QStringLiteral("Хранилище"), QStringLiteral("Не удалось прочитать rates.json. Используется кэш SQLite."));
+            else if (!rates.save(stored) || !rates.archiveDemo())
+                QMessageBox::warning(nullptr, QStringLiteral("Хранилище"), rates.error());
+        }
+    }
+    Window window(rates, dir, temporary);
     window.show();
     if (checkCbr) {
         auto *action = window.findChild<QAction *>(QStringLiteral("loadCbr"));
         if (!action) return 1;
         QTimer poll;
-        QObject::connect(&poll, &QTimer::timeout, &window, [&app,&rates] {
+        QObject::connect(&poll, &QTimer::timeout, &window, [&app,&rates,&window,action,preview,&args, second = false]() mutable {
             for (const Rate &rate : rates.list())
-                if (rate.source == QStringLiteral("ЦБ РФ")) { app.exit(0); return; }
+                if (rate.source == QStringLiteral("ЦБ РФ")) {
+                    if (preview >= 0 && args.size() > preview + 1) {
+                        auto *date = window.findChild<QDateEdit *>();
+                        const auto list = rates.list(rate.code);
+                        if (!second && date) {
+                            second = true;
+                            date->setDate(QDate::currentDate().addDays(-7));
+                            action->trigger();
+                            return;
+                        }
+                        if (list.size() < 2) continue;
+                        if (date) date->setDate(QDate::currentDate());
+                        app.exit(window.grab().save(args.at(preview + 1)) ? 0 : 1);
+                    } else app.exit(0);
+                    return;
+                }
         });
         poll.start(150);
-        QTimer::singleShot(10500, &app, [&app] { app.exit(2); });
+        QTimer::singleShot(22000, &app, [&app] { app.exit(2); });
         QTimer::singleShot(0, action, &QAction::trigger);
         return app.exec();
     }
