@@ -8,7 +8,9 @@
 #include <QDateEdit>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
-#include <QHeaderView>
+#include <QHBoxLayout>
+#include <QShortcut>
+#include <QDebug>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -35,6 +37,7 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
     auto *root = new QWidget(this);
     auto *layout = new QVBoxLayout(root);
     auto *form = new QFormLayout;
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     setCentralWidget(root);
     layout->addLayout(form);
 
@@ -97,6 +100,7 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
     bar->setMovable(false);
     bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     auto *add = data->addAction(QIcon(QStringLiteral(":/icons/add.svg")), QStringLiteral("Добавить"));
+    auto *clear = data->addAction(QStringLiteral("Очистить список"));
     auto *edit = data->addAction(QStringLiteral("Изменить"));
     auto *del = data->addAction(QStringLiteral("Удалить"));
     auto *load = data->addAction(QIcon(QStringLiteral(":/icons/load.svg")), QStringLiteral("Загрузить из ЦБ"));
@@ -109,10 +113,31 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
     theme->setCheckable(true);
     auto *about = help->addAction(QStringLiteral("О программе"));
     for (QAction *action : { add, edit, del, load }) bar->addAction(action);
-    add->setShortcut(QKeySequence::New);
+    auto *buttons = new QHBoxLayout;
+    form->addRow(buttons);
+    const auto addButton = [root,buttons](const QString &title, QAction *action) {
+        auto *button = new QPushButton(title, root);
+        buttons->addWidget(button);
+        QObject::connect(button, &QPushButton::clicked, action, &QAction::trigger);
+    };
+    addButton(QStringLiteral("Добавить"), add);
+    addButton(QStringLiteral("Удалить"), del);
+    addButton(QStringLiteral("Сохранить"), save);
+    addButton(QStringLiteral("Настройки"), theme);
+    connect(clear, &QAction::triggered, this, &Window::clearRates);
+    const auto shortcut = [this](const QKeySequence &key, QAction *action) {
+        auto *s = new QShortcut(key, this);
+        s->setContext(Qt::ApplicationShortcut);
+        connect(s, &QShortcut::activated, action, &QAction::trigger);
+    };
+    shortcut(QKeySequence::New, add);
+    shortcut(QKeySequence::Save, save);
+    shortcut(QKeySequence::Find, find);
+    for (QAction *action : { add, edit, del, load, save, open, find, clear })
+        connect(action, &QAction::triggered, this, [action] { qInfo().noquote() << action->text(); });
     del->setShortcut(QKeySequence(QStringLiteral("Ctrl+D")));
-    save->setShortcut(QKeySequence::Save);
-    find->setShortcut(QKeySequence::Find);
+
+
 
     m_net = new QNetworkAccessManager(this);
     auto *delay = new QTimer(this);

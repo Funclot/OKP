@@ -25,6 +25,7 @@ private:
     bool selected(Rate &rate) const;
     void change(bool edit);
     void removeRate();
+    void clearRates();
     void loadCbr();
     void saveFile();
     void openFile();

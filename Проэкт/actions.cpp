@@ -18,6 +18,7 @@
 #include <QListView>
 #include <QSortFilterProxyModel>
 #include "items.h"
+#include <QSqlQuery>
 #include <QUrlQuery>
 #include <QVBoxLayout>
 
@@ -161,4 +162,14 @@ void Window::note(const QString &message)
             .arg(QDateTime::currentDateTime().toString(Qt::ISODate),message);
         log.write(line.toUtf8());
     }
+}
+
+void Window::clearRates()
+{
+    if (QMessageBox::question(this, QStringLiteral("Очистка"), QStringLiteral("Удалить все сохранённые курсы?")) != QMessageBox::Yes)
+        return;
+    QSqlQuery query(m_rates.database());
+    if (!query.exec(QStringLiteral("DELETE FROM rates"))) { note(QStringLiteral("Не удалось очистить список.")); return; }
+    updateView();
+    note(QStringLiteral("Список очищен."));
 }
