@@ -1,0 +1,46 @@
+#include "items.h"
+#include <QLocale>
+
+ItemModel::ItemModel(Rates &rates, QObject *parent) : QAbstractListModel(parent), m_rates(rates) {}
+
+int ItemModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : m_rows.size(); }
+
+Rate ItemModel::rate(const QModelIndex &index) const { return index.isValid() ? m_rows.value(index.row()) : Rate{}; }
+
+QVariant ItemModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid()) return {};
+    const auto item = rate(index);
+    if (role == Qt::EditRole) return QLocale().toString(item.value, 'g', 12);
+    if (role == Qt::DisplayRole)
+        return QStringLiteral("%1   %2   %3 руб.   %4")
+            .arg(dateText(item.date), item.code, QLocale().toString(item.value, 'g', 12), item.source);
+    return {};
+}
+
+Qt::ItemFlags ItemModel::flags(const QModelIndex &index) const
+{
+    return QAbstractListModel::flags(index) | (index.isValid() ? Qt::ItemIsEditable : Qt::NoItemFlags);
+}
+
+bool ItemModel::setData(const QModelIndex &index, const QVariant &value, int role)
+{
+    if (!index.isValid() || role != Qt::EditRole) return false;
+    bool ok = false;
+    auto item = m_rows.at(index.row());
+    item.value = QLocale().toDouble(value.toString(), &ok);
+    if (!ok) item.value = value.toString().toDouble(&ok);
+    if (!ok || !valid(item)) return false;
+    item.source = QStringLiteral("Вручную");
+    if (!m_rates.put(item)) return false;
+    m_rows[index.row()] = item;
+    emit dataChanged(index, index);
+    return true;
+}
+
+void ItemModel::reload()
+{
+    beginResetModel();
+    m_rows = m_rates.list();
+    endResetModel();
+}
