@@ -12,7 +12,7 @@ Chart::Chart(QWidget *parent) : QWidget(parent)
 
 void Chart::setRates(const QString &code, QList<Rate> rates)
 {
-    m_code = code;
+    m_point = -1; m_code = code;
     m_rates = rates;
     std::reverse(m_rates.begin(), m_rates.end());
     update();
@@ -70,4 +70,18 @@ void Chart::paintEvent(QPaintEvent *)
     painter.drawPolyline(points);
     painter.setBrush(accent);
     for (const QPointF &point : points) painter.drawEllipse(point,3,3);
+
+}
+
+void Chart::selectPoint(int x)
+{
+    if (m_rates.isEmpty() || width() <= 90) return;
+    const auto first = m_rates.first().date;
+    const auto days = first.daysTo(m_rates.last().date);
+    const double day = double(x - 68) * days / (width() - 90);
+    m_point = 0;
+    for (int i = 1; i < m_rates.size(); ++i)
+        if (std::abs(first.daysTo(m_rates.at(i).date) - day) <
+            std::abs(first.daysTo(m_rates.at(m_point).date) - day)) m_point = i;
+    update();
 }

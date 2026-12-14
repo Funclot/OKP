@@ -10,6 +10,8 @@ public:
 protected:
     void paintEvent(QPaintEvent *event) override;
 private:
+    void selectPoint(int x);
+    int m_point = -1;
     QString m_code;
     QList<Rate> m_rates;
 };
