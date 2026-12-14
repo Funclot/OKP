@@ -38,6 +38,7 @@ void showFiles(QWidget *parent, const QString &path)
     tree->setModel(model);
     tree->setRootIndex(model->setRootPath(path));
     tree->setColumnWidth(0, 330);
+    tree->setContextMenuPolicy(Qt::CustomContextMenu);
     auto *details = new QLabel(QStringLiteral("Выберите файл."), &dialog);
     details->setWordWrap(true);
     layout->addWidget(tree);
@@ -51,6 +52,41 @@ void showFiles(QWidget *parent, const QString &path)
                 .arg(f.lastModified().toString(QStringLiteral("dd.MM.yyyy hh:mm")),
                      f.isReadable() ? QStringLiteral("да") : QStringLiteral("нет"),
                      f.isWritable() ? QStringLiteral("да") : QStringLiteral("нет")));
+        });
+    QObject::connect(tree, &QTreeView::customContextMenuRequested, &dialog,
+        [tree, model, &dialog](const QPoint &pos) {
+            const QModelIndex index = tree->indexAt(pos);
+            const QFileInfo item = model->fileInfo(index);
+            if (!index.isValid() || !item.isFile()) return;
+            QMenu menu(&dialog);
+            auto *copy = menu.addAction(QStringLiteral("Копировать…"));
+            auto *rename = menu.addAction(QStringLiteral("Переименовать…"));
+            auto *remove = menu.addAction(QStringLiteral("Удалить"));
+            // Открытый SQLite-файл нельзя переименовывать или удалять.
+            if (item.fileName().startsWith(QStringLiteral("rates.sqlite"))) {
+                rename->setEnabled(false);
+                remove->setEnabled(false);
+            }
+            QAction *action = menu.exec(tree->viewport()->mapToGlobal(pos));
+            QFile file(item.absoluteFilePath());
+            bool ok = true;
+            if (action == copy) {
+                const QString dest = QFileDialog::getSaveFileName(&dialog, QStringLiteral("Копирование"),
+                    item.dir().filePath(QStringLiteral("copy_") + item.fileName()));
+                if (!dest.isEmpty()) ok = file.copy(dest);
+            } else if (action == rename) {
+                const QString name = QInputDialog::getText(&dialog, QStringLiteral("Переименование"),
+                    QStringLiteral("Новое имя:"), QLineEdit::Normal, item.fileName());
+                if (!name.isEmpty() && name != item.fileName()) {
+                    if (QFileInfo(name).fileName() != name || name == "." || name == "..") {
+                        QMessageBox::warning(&dialog, QStringLiteral("Ошибка"), QStringLiteral("Укажите только имя файла."));
+                        return;
+                    }
+                    ok = file.rename(item.dir().filePath(name));
+                }
+            } else if (action == remove && QMessageBox::question(&dialog, QStringLiteral("Удаление"),
+                QStringLiteral("Удалить %1?").arg(item.fileName())) == QMessageBox::Yes) ok = file.remove();
+            if (!ok) QMessageBox::warning(&dialog, QStringLiteral("Ошибка"), file.errorString());
         });
     dialog.exec();
 }
