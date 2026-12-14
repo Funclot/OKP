@@ -206,16 +206,17 @@ QByteArray makeJson(const QList<Rate> &rates)
     return QJsonDocument(rows).toJson();
 }
 
-bool readJson(const QByteArray &data, QList<Rate> &rates)
+bool readJson(const QByteArray &data, QList<Rate> &rates, bool keepSource)
 {
     const QJsonDocument doc = QJsonDocument::fromJson(data);
-    if (!doc.isArray() || doc.array().isEmpty()) return false;
+    if (!doc.isArray()) return false;
     QList<Rate> rows;
     for (const auto &item : doc.array()) {
         const auto value = item.toObject();
         Rate rate{ QDate::fromString(value.value(QStringLiteral("date")).toString(), Qt::ISODate),
             value.value(QStringLiteral("code")).toString(), value.value(QStringLiteral("value")).toDouble(),
             QStringLiteral("Импорт") };
+        if (keepSource) rate.source = value.value(QStringLiteral("source")).toString(rate.source);
         if (!valid(rate)) return false;
         rows.append(rate);
     }

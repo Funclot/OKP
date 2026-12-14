@@ -36,4 +36,4 @@ QString dateText(const QDate &date);
 QList<Rate> demoRates();
 QList<Rate> readCbr(const QByteArray &data);
 QByteArray makeJson(const QList<Rate> &rates);
-bool readJson(const QByteArray &data, QList<Rate> &rates);
+bool readJson(const QByteArray &data, QList<Rate> &rates, bool keepSource = false);
