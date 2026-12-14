@@ -1,0 +1,36 @@
+#include "effects.h"
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QGraphicsOpacityEffect>
+#include <QLabel>
+#include <QPainter>
+#include <QParallelAnimationGroup>
+#include <QPropertyAnimation>
+#include <QSequentialAnimationGroup>
+
+void NumericFilter::attach(QWidget *spin)
+{
+    if (auto *edit = spin->findChild<QLineEdit *>())
+        edit->installEventFilter(new NumericFilter(edit));
+}
+
+bool NumericFilter::eventFilter(QObject *watched, QEvent *event)
+{
+    auto *edit = static_cast<QLineEdit *>(watched);
+    if (event->type() == QEvent::Drop) return true;
+    if (event->type() != QEvent::KeyPress) return false;
+    const auto *key = static_cast<QKeyEvent *>(event);
+    const bool paste = key->matches(QKeySequence::Paste);
+    if (!paste && (key->text().isEmpty() || (key->modifiers() & (Qt::ControlModifier | Qt::MetaModifier))))
+        return false;
+    if (!paste && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter ||
+                   key->key() == Qt::Key_Backspace || key->key() == Qt::Key_Tab ||
+                   key->key() == Qt::Key_Escape || key->key() == Qt::Key_Delete))
+        return false;
+    const QString text = paste ? QGuiApplication::clipboard()->text() : key->text();
+    for (QChar ch : text)
+        if (!ch.isDigit() && ch != edit->locale().decimalPoint()) return true;
+    return false;
+}
