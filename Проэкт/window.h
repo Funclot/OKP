@@ -4,6 +4,9 @@
 
 class Chart;
 class Spinner;
+class Importer;
+class QThread;
+class QProgressBar;
 class QComboBox;
 class QDateEdit;
 class QDoubleSpinBox;
@@ -18,6 +21,7 @@ class QListView;
 class Window : public QMainWindow {
 public:
     Window(Rates &rates, bool preview = false);
+    ~Window() override;
 protected:
     void closeEvent(QCloseEvent *event) override;
 private:
@@ -36,6 +40,9 @@ private:
     Rates &m_rates;
     Chart *m_chart;
     Spinner *m_spinner;
+    QProgressBar *m_progress;
+    QThread *m_thread = nullptr;
+    Importer *m_importer = nullptr;
     QListView *m_table;
     ItemModel *m_model;
     QSortFilterProxyModel *m_filter;

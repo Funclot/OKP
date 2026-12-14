@@ -19,6 +19,9 @@
 #include <QSortFilterProxyModel>
 #include "items.h"
 #include "effects.h"
+#include "files.h"
+#include <QThread>
+#include <QProgressBar>
 #include <QSqlQuery>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -139,21 +142,38 @@ void Window::saveFile()
 
 void Window::openFile()
 {
-    const QString path = QFileDialog::getOpenFileName(this,QStringLiteral("Импорт"),
-        QString(),QStringLiteral("JSON (*.json)"));
+    if (m_thread) return;
+    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Импорт"),
+        QString(), QStringLiteral("JSON (*.json)"));
     if (path.isEmpty()) return;
-    QFile file(path);
-    QList<Rate> rates;
-    if (!file.open(QIODevice::ReadOnly) || !readJson(file.readAll(),rates)) {
-        note(QStringLiteral("Некорректный JSON: нужен список дат, кодов и курсов."));
-        return;
-    }
-    if (QMessageBox::question(this,QStringLiteral("Импорт"),
-        QStringLiteral("Загрузить %1 строк? Совпадающие пары даты и кода будут заменены.").arg(rates.size()))
-        != QMessageBox::Yes) return;
-    if (!m_rates.save(rates)) { note(m_rates.error()); return; }
-    updateView();
-    note(QStringLiteral("JSON импортирован."));
+    if (QMessageBox::question(this, QStringLiteral("Импорт"),
+        QStringLiteral("Импортировать курсы? Совпадающие даты и коды будут заменены.")) != QMessageBox::Yes) return;
+    m_thread = new QThread(this);
+    m_importer = new Importer;
+    auto *worker = m_importer;
+    auto *thread = m_thread;
+    worker->moveToThread(thread);
+    m_progress->setValue(0);
+    m_progress->show();
+    connect(thread, &QThread::started, worker, [worker,path] { worker->parse(path); });
+    connect(worker, &Importer::errorOccurred, this, [this](const QString &error) {
+        QMessageBox::warning(this, QStringLiteral("Импорт"), error);
+    }, Qt::QueuedConnection);
+    connect(worker, &Importer::ready, this, [this](const QList<Rate> &rates) {
+        if (!m_rates.save(rates)) { note(m_rates.error()); return; }
+        updateView();
+        note(QStringLiteral("JSON импортирован."));
+        toast(centralWidget(), QStringLiteral("JSON импортирован"));
+    }, Qt::QueuedConnection);
+    connect(worker, &Importer::finished, thread, &QThread::quit, Qt::DirectConnection);
+    connect(thread, &QThread::finished, worker, &Importer::deleteLater);
+    connect(thread, &QThread::finished, this, [this,thread] {
+        m_importer = nullptr;
+        m_thread = nullptr;
+        m_progress->hide();
+        thread->deleteLater();
+    });
+    thread->start();
 }
 
 void Window::note(const QString &message)

@@ -2,6 +2,9 @@
 #include "chart.h"
 #include "items.h"
 #include "effects.h"
+#include "files.h"
+#include <QThread>
+#include <QProgressBar>
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
@@ -184,6 +187,10 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
         restoreGeometry(settings.value(QStringLiteral("geometry")).toByteArray());
         theme->setChecked(settings.value(QStringLiteral("dark"),false).toBool());
     }
+    m_progress = new QProgressBar(this);
+    m_progress->setMaximumWidth(150);
+    m_progress->hide();
+    statusBar()->addPermanentWidget(m_progress);
     statusBar()->showMessage(m_from->count() == 1
         ? QStringLiteral("Загрузите курсы из ЦБ или добавьте курс вручную.")
         : QStringLiteral("Кэш доступен без интернета."));
@@ -255,4 +262,13 @@ void Window::setTheme(bool dark)
     p.setColor(QPalette::Highlight,QColor("#2567a8"));
     p.setColor(QPalette::HighlightedText,Qt::white);
     qApp->setPalette(p);
+}
+
+Window::~Window()
+{
+    if (m_thread) {
+        m_thread->requestInterruption();
+        m_thread->quit();
+        m_thread->wait();
+    }
 }
