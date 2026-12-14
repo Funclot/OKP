@@ -156,6 +156,7 @@ void Window::openFile()
     m_progress->setValue(0);
     m_progress->show();
     connect(thread, &QThread::started, worker, [worker,path] { worker->parse(path); });
+    connect(worker, &Importer::progress, m_progress, &QProgressBar::setValue, Qt::QueuedConnection);
     connect(worker, &Importer::errorOccurred, this, [this](const QString &error) {
         QMessageBox::warning(this, QStringLiteral("Импорт"), error);
     }, Qt::QueuedConnection);
