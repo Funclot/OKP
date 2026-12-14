@@ -15,7 +15,9 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QStatusBar>
-#include <QTableView>
+#include <QListView>
+#include <QSortFilterProxyModel>
+#include "items.h"
 #include <QUrlQuery>
 #include <QVBoxLayout>
 
@@ -23,9 +25,7 @@ bool Window::selected(Rate &rate) const
 {
     const QModelIndex index = m_table->currentIndex();
     if (!index.isValid()) return false;
-    const auto value = [&index](int col) { return index.sibling(index.row(),col).data(); };
-    rate = {QDate::fromString(value(0).toString(),Qt::ISODate),value(1).toString(),
-            value(2).toDouble(),value(3).toString()};
+    rate = m_model->rate(m_filter->mapToSource(index));
     return true;
 }
 

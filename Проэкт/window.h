@@ -10,8 +10,8 @@ class QLabel;
 class QLineEdit;
 class QNetworkAccessManager;
 class QSortFilterProxyModel;
-class QSqlTableModel;
-class QTableView;
+class ItemModel;
+class QListView;
 
 // Главное окно: расчёт, таблица истории и график в одном месте.
 class Window : public QMainWindow {
@@ -33,8 +33,8 @@ private:
 
     Rates &m_rates;
     Chart *m_chart;
-    QTableView *m_table;
-    QSqlTableModel *m_model;
+    QListView *m_table;
+    ItemModel *m_model;
     QSortFilterProxyModel *m_filter;
     QComboBox *m_from;
     QComboBox *m_to;

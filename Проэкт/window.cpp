@@ -1,5 +1,6 @@
 #include "window.h"
 #include "chart.h"
+#include "items.h"
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
@@ -19,10 +20,10 @@
 #include <QSignalBlocker>
 #include <QSortFilterProxyModel>
 #include <QSplitter>
-#include <QSqlTableModel>
+
 #include <QStatusBar>
 #include <QStyle>
-#include <QTableView>
+#include <QListView>
 #include <QTimer>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -62,25 +63,17 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
     layout->addWidget(m_find);
 
     auto *split = new QSplitter(Qt::Vertical, root);
-    m_table = new QTableView(split);
-    m_model = new QSqlTableModel(this, rates.database());
-    m_model->setTable(QStringLiteral("rates"));
-    m_model->setSort(0, Qt::DescendingOrder);
-    m_model->setHeaderData(0, Qt::Horizontal, QStringLiteral("Дата"));
-    m_model->setHeaderData(1, Qt::Horizontal, QStringLiteral("Валюта"));
-    m_model->setHeaderData(2, Qt::Horizontal, QStringLiteral("Руб. за 1 ед."));
-    m_model->setHeaderData(3, Qt::Horizontal, QStringLiteral("Источник"));
+    m_table = new QListView(split);
+    m_model = new ItemModel(rates, this);
     m_filter = new QSortFilterProxyModel(this);
     m_filter->setSourceModel(m_model);
-    m_filter->setFilterKeyColumn(-1);
     m_filter->setFilterCaseSensitivity(Qt::CaseInsensitive);
     m_table->setModel(m_filter);
-    m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_table->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_table->setSortingEnabled(true);
-    m_table->sortByColumn(0, Qt::DescendingOrder);
-    m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    m_table->setItemDelegate(new ItemDelegate(m_table));
+    m_table->setEditTriggers(QAbstractItemView::DoubleClicked);
+    connect(m_model, &ItemModel::dataChanged, this, [this] {
+        QTimer::singleShot(0, this, [this] { updateView(); note(QStringLiteral("Курс изменён.")); });
+    });
 
     auto *chartArea = new QWidget(split);
     auto *chartLayout = new QVBoxLayout(chartArea);
@@ -141,7 +134,6 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
             QStringLiteral("Учебный проект №22. Курсы указаны за 1 единицу валюты. "
                            "Демозначения помечены отдельно и не являются курсами ЦБ."));
     });
-    connect(m_table, &QTableView::doubleClicked, this, [this] { change(true); });
     for (QComboBox *box : {m_from, m_to})
         connect(box, &QComboBox::currentTextChanged, this, &Window::convert);
     connect(m_chartCode, &QComboBox::currentTextChanged, this, [this](const QString &code) {
@@ -169,7 +161,7 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
 // После записи в SQLite перечитываем модель, список кодов и график.
 void Window::updateView()
 {
-    m_model->select();
+    m_model->reload();
     QStringList codes;
     for (const Rate &rate : m_rates.list()) if (!codes.contains(rate.code)) codes.append(rate.code);
     codes.sort();
