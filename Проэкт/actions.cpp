@@ -18,6 +18,7 @@
 #include <QListView>
 #include <QSortFilterProxyModel>
 #include "items.h"
+#include "effects.h"
 #include <QSqlQuery>
 #include <QUrlQuery>
 #include <QVBoxLayout>
@@ -34,7 +35,7 @@ void Window::change(bool edit)
 {
     Rate old;
     if (edit && !selected(old)) { note(QStringLiteral("Сначала выберите строку.")); return; }
-    QDialog dialog(this);
+    FadeDialog dialog(this);
     dialog.setWindowTitle(edit ? QStringLiteral("Изменить курс") : QStringLiteral("Добавить курс"));
     auto *layout = new QFormLayout(&dialog);
     auto *date = new QDateEdit(edit ? old.date : m_date->date(),&dialog);
@@ -47,6 +48,7 @@ void Window::change(bool edit)
     value->setDecimals(6);
     value->setRange(0.000001,10000000);
     value->setValue(edit ? old.value : 1);
+    NumericFilter::attach(value);
     layout->addRow(QStringLiteral("Дата:"),date);
     layout->addRow(QStringLiteral("Код:"),code);
     layout->addRow(QStringLiteral("Руб. за 1 ед.:"),value);
@@ -93,6 +95,7 @@ void Window::loadCbr()
 {
     if (m_loading) { note(QStringLiteral("Загрузка уже идёт.")); return; }
     m_loading = true;
+    m_spinner->setBusy(true);
     QUrl url(QStringLiteral("https://www.cbr.ru/scripts/XML_daily.asp"));
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("date_req"),m_date->date().toString(QStringLiteral("dd/MM/yyyy")));
@@ -103,6 +106,7 @@ void Window::loadCbr()
     note(QStringLiteral("Загружаю курсы ЦБ…"));
     connect(reply,&QNetworkReply::finished,this,[this,reply] {
         m_loading = false;
+        m_spinner->setBusy(false);
         if (reply->error() != QNetworkReply::NoError) {
             note(QStringLiteral("ЦБ недоступен. Используется кэш: %1").arg(reply->errorString()));
         } else {
@@ -130,6 +134,7 @@ void Window::saveFile()
         return;
     }
     note(QStringLiteral("JSON сохранён."));
+    toast(centralWidget(), QStringLiteral("JSON сохранён"));
 }
 
 void Window::openFile()

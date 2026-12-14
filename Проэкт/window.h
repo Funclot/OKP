@@ -3,6 +3,7 @@
 #include <QMainWindow>
 
 class Chart;
+class Spinner;
 class QComboBox;
 class QDateEdit;
 class QDoubleSpinBox;
@@ -34,6 +35,7 @@ private:
 
     Rates &m_rates;
     Chart *m_chart;
+    Spinner *m_spinner;
     QListView *m_table;
     ItemModel *m_model;
     QSortFilterProxyModel *m_filter;

@@ -1,6 +1,7 @@
 #include "window.h"
 #include "chart.h"
 #include "items.h"
+#include "effects.h"
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
@@ -50,6 +51,7 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
     m_amount = new QDoubleSpinBox(root);
     m_amount->setRange(0, 1000000000);
     m_amount->setValue(100);
+    NumericFilter::attach(m_amount);
     m_result = new QLabel(root);
     m_result->setWordWrap(true);
     m_result->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -63,7 +65,11 @@ Window::Window(Rates &rates, bool preview) : m_rates(rates), m_preview(preview)
 
     m_find = new QLineEdit(root);
     m_find->setPlaceholderText(QStringLiteral("Поиск по коду, дате или источнику"));
-    layout->addWidget(m_find);
+    auto *search = new QHBoxLayout;
+    search->addWidget(m_find);
+    m_spinner = new Spinner(root);
+    search->addWidget(m_spinner);
+    layout->addLayout(search);
 
     auto *split = new QSplitter(Qt::Vertical, root);
     m_table = new QListView(split);
