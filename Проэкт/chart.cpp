@@ -1,5 +1,6 @@
 #include "chart.h"
 #include <QPainter>
+#include <QMouseEvent>
 #include <QPainterPath>
 #include <algorithm>
 #include <cmath>
@@ -92,4 +93,17 @@ void Chart::selectPoint(int x)
         if (std::abs(first.daysTo(m_rates.at(i).date) - day) <
             std::abs(first.daysTo(m_rates.at(m_point).date) - day)) m_point = i;
     update();
+}
+
+void Chart::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton) { m_drag = true; selectPoint(int(event->position().x())); }
+}
+void Chart::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_drag) selectPoint(int(event->position().x()));
+}
+void Chart::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton) { selectPoint(int(event->position().x())); m_drag = false; }
 }
