@@ -1,6 +1,7 @@
 #include "items.h"
 #include <QLineEdit>
 #include <QLocale>
+#include <QPainter>
 
 ItemModel::ItemModel(Rates &rates, QObject *parent) : QAbstractListModel(parent), m_rates(rates) {}
 
@@ -44,6 +45,18 @@ void ItemModel::reload()
     beginResetModel();
     m_rows = m_rates.list();
     endResetModel();
+}
+
+void ItemDelegate::paint(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &idx) const
+{
+    p->save();
+    auto adjusted = opt;
+    adjusted.rect.adjust(10, 0, 0, 0);
+    QStyledItemDelegate::paint(p, adjusted, idx);
+    p->setPen(Qt::NoPen);
+    p->setBrush(opt.palette.highlight());
+    p->drawEllipse(QPoint(opt.rect.left() + 5, opt.rect.center().y()), 2, 2);
+    p->restore();
 }
 
 QWidget *ItemDelegate::createEditor(QWidget *parent, const QStyleOptionViewItem &, const QModelIndex &) const
