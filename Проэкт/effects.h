@@ -41,3 +41,6 @@ private:
     QPropertyAnimation *m_fade;
     bool m_closing = false;
 };
+
+void toast(QWidget *parent, const QString &message);
+

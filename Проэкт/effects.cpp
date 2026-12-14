@@ -103,3 +103,41 @@ void FadeDialog::done(int code)
     m_fade->setEndValue(0.0);
     m_fade->start();
 }
+
+void toast(QWidget *parent, const QString &message)
+{
+    if (auto *old = parent->findChild<QLabel *>(QStringLiteral("toast"), Qt::FindDirectChildrenOnly))
+        old->deleteLater();
+    auto *label = new QLabel(message, parent);
+    label->setObjectName(QStringLiteral("toast"));
+    label->setStyleSheet(QStringLiteral("background:#235b87; color:white; padding:7px; border-radius:4px"));
+    label->adjustSize();
+    auto *opacity = new QGraphicsOpacityEffect(label);
+    label->setGraphicsEffect(opacity);
+    auto *sequence = new QSequentialAnimationGroup(label);
+    auto *enter = new QParallelAnimationGroup;
+    const QPoint target(qMax(0, parent->width() - label->width() - 12), 8);
+    auto *move = new QPropertyAnimation(label, "pos");
+    move->setDuration(200);
+    move->setStartValue(QPoint(parent->width(), 8));
+    move->setEndValue(target);
+    move->setEasingCurve(QEasingCurve::OutQuad);
+    auto *fade = new QPropertyAnimation(opacity, "opacity");
+    fade->setDuration(200);
+    fade->setStartValue(0.0);
+    fade->setEndValue(1.0);
+    enter->addAnimation(move);
+    enter->addAnimation(fade);
+    sequence->addAnimation(enter);
+    sequence->addPause(1400);
+    auto *leave = new QPropertyAnimation(opacity, "opacity");
+    leave->setDuration(230);
+    leave->setStartValue(1.0);
+    leave->setEndValue(0.0);
+    sequence->addAnimation(leave);
+    QObject::connect(sequence, &QSequentialAnimationGroup::finished, label, &QLabel::deleteLater);
+    label->move(parent->width(), 8);
+    label->show();
+    label->raise();
+    sequence->start();
+}
