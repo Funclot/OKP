@@ -29,3 +29,7 @@ ui_*
 /Проэкт/evidence/
 *.docx
 *.pdf
+
+# Local output from labs 7 and 9
+/Лабы/laba7/session.txt
+sample_big.txt
