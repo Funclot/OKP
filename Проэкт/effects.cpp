@@ -72,3 +72,34 @@ void Spinner::paintEvent(QPaintEvent *)
     p.setPen(QPen(palette().highlight().color(), 3, Qt::SolidLine, Qt::RoundCap));
     p.drawArc(QRectF(-8, -8, 16, 16), 0, 245 * 16);
 }
+
+FadeDialog::FadeDialog(QWidget *parent) : QDialog(parent),
+    m_fade(new QPropertyAnimation(this, "windowOpacity", this))
+{
+    m_fade->setDuration(170);
+    m_fade->setEasingCurve(QEasingCurve::InOutQuad);
+    connect(m_fade, &QPropertyAnimation::finished, this, [this] {
+        if (m_closing) QDialog::done(result());
+    });
+}
+
+void FadeDialog::showEvent(QShowEvent *event)
+{
+    QDialog::showEvent(event);
+    m_closing = false;
+    setWindowOpacity(0);
+    m_fade->setStartValue(0.0);
+    m_fade->setEndValue(1.0);
+    m_fade->start();
+}
+
+void FadeDialog::done(int code)
+{
+    if (m_closing) return;
+    m_closing = true;
+    setResult(code);
+    m_fade->stop();
+    m_fade->setStartValue(windowOpacity());
+    m_fade->setEndValue(0.0);
+    m_fade->start();
+}

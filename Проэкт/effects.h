@@ -30,3 +30,14 @@ private:
     int m_angle = 0;
     QPropertyAnimation *m_spin;
 };
+
+class FadeDialog : public QDialog {
+public:
+    explicit FadeDialog(QWidget *parent);
+    void done(int result) override;
+protected:
+    void showEvent(QShowEvent *event) override;
+private:
+    QPropertyAnimation *m_fade;
+    bool m_closing = false;
+};
