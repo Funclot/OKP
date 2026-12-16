@@ -33,3 +33,13 @@ ui_*
 # Local output from labs 7 and 9
 /Лабы/laba7/session.txt
 sample_big.txt
+
+# SQLite, app bundles and local Qt environment
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.so.*
+*.AppImage
+AppDir/
+env.bat
