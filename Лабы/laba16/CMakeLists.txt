@@ -11,3 +11,23 @@ include(GNUInstallDirs)
 install(TARGETS DeployDemo BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 qt_generate_deploy_app_script(TARGET DeployDemo OUTPUT_SCRIPT deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
 install(SCRIPT ${deploy_script})
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Some distribution Qt packages don't list plugins in the deploy manifest.
+    function(install_qt_plugin plugin type)
+        find_package(Qt6${plugin} CONFIG QUIET
+            PATHS "${Qt6Gui_DIR}" "${Qt6Sql_DIR}" "${Qt6Network_DIR}" "${Qt6Svg_DIR}"
+            NO_DEFAULT_PATH)
+        if(TARGET Qt6::${plugin})
+            install(FILES "$<TARGET_FILE:Qt6::${plugin}>" DESTINATION "plugins/${type}")
+        endif()
+    endfunction()
+    install_qt_plugin(QOffscreenIntegrationPlugin platforms)
+    install_qt_plugin(QXcbIntegrationPlugin platforms)
+    install_qt_plugin(QXcbGlxIntegrationPlugin xcbglintegrations)
+    install_qt_plugin(QXcbEglIntegrationPlugin xcbglintegrations)
+    install_qt_plugin(QSQLiteDriverPlugin sqldrivers)
+    install_qt_plugin(QSvgPlugin imageformats)
+    install_qt_plugin(QSvgIconPlugin iconengines)
+    install_qt_plugin(QTlsBackendOpenSSLPlugin tls)
+endif()

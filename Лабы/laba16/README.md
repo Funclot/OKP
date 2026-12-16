@@ -19,7 +19,7 @@ dist\windows\DeployDemo.exe
 
 ## Linux
 
-Установить Qt 6.3+ с Widgets, Sql (SQLite), Network, Svg и CMake, затем выполнить:
+Установить CMake и Qt 6 с поддержкой развёртывания на Linux (проверено на Qt 6.8.2). Для Debian также нужны пакеты `qt6-base-dev`, `qt6-qpa-plugins`, `qt6-svg-dev`, `qt6-svg-plugins` и `libqt6sql6-sqlite`. Затем выполнить:
 
 ```sh
 bash scripts/deploy_linux.sh
