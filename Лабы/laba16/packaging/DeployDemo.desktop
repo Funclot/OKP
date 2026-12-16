@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DeployDemo
+Comment=Qt deployment diagnostics
+Exec=DeployDemo
+Icon=app
+Categories=Utility;
+Terminal=false
