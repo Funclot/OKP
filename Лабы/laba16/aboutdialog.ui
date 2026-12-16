@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0"><class>AboutDialog</class>
+<widget class="QDialog" name="AboutDialog">
+<property name="windowTitle"><string>О программе</string></property>
+<layout class="QVBoxLayout" name="layout">
+<item><widget class="QLabel" name="textLabel"><property name="wordWrap"><bool>true</bool></property></widget></item>
+<item><widget class="QPushButton" name="closeButton"><property name="text"><string>Закрыть</string></property></widget></item>
+</layout></widget><resources/><connections/></ui>
