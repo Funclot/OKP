@@ -30,4 +30,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install_qt_plugin(QSvgPlugin imageformats)
     install_qt_plugin(QSvgIconPlugin iconengines)
     install_qt_plugin(QTlsBackendOpenSSLPlugin tls)
+    target_link_options(DeployDemo PRIVATE "LINKER:--disable-new-dtags")
+    install(CODE [[
+        file(GLOB qt_extra_libs
+             "$<TARGET_FILE_DIR:Qt6::Core>/libQt6DBus.so.6*"
+             "$<TARGET_FILE_DIR:Qt6::Core>/libQt6XcbQpa.so.6*")
+        if(qt_extra_libs)
+            file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/lib"
+                 TYPE SHARED_LIBRARY FILES ${qt_extra_libs})
+        endif()
+    ]])
 endif()
