@@ -13,7 +13,7 @@ class QDateEdit;
 class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
-class QNetworkAccessManager;
+class CurrencyApiClient;
 class QSortFilterProxyModel;
 class ItemModel;
 class QListView;
@@ -56,7 +56,7 @@ private:
     QDoubleSpinBox *m_amount;
     QLabel *m_result;
     QLineEdit *m_find;
-    QNetworkAccessManager *m_net;
+    CurrencyApiClient *m_api;
     bool m_loading = false;
     bool m_dark = false;
     bool m_preview = false;

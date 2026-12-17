@@ -3,6 +3,9 @@
 #include "items.h"
 #include "effects.h"
 #include "files.h"
+#include "currencyservices.h"
+#include "projectdata.h"
+#include "projectui.h"
 #include <QThread>
 #include <QProgressBar>
 #include <QAction>
@@ -21,7 +24,8 @@
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
-#include <QNetworkAccessManager>
+#include <QSystemTrayIcon>
+#include <QDir>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -115,15 +119,56 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
     auto *del = data->addAction(QStringLiteral("Удалить"));
     auto *load = data->addAction(QIcon(QStringLiteral(":/icons/load.svg")), QStringLiteral("Загрузить из ЦБ"));
     load->setObjectName(QStringLiteral("loadCbr"));
+    auto *loadJson = data->addAction(QStringLiteral("Загрузить из JSON API"));
+    loadJson->setObjectName(QStringLiteral("loadJsonCbr"));
+    auto *sql = data->addAction(QStringLiteral("Таблица SQLite"));
+    auto *udp = data->addAction(QStringLiteral("Обмен по UDP"));
+    auto *sync = new ProjectUdpSync(this);
+    connect(sql, &QAction::triggered, this, [this] {
+        if (showRateTable(this, m_rates)) { updateView(); note(QStringLiteral("Таблица SQLite обновлена.")); }
+    });
+    connect(udp, &QAction::triggered, this, [this,sync] {
+        Rate rate;
+        selected(rate);
+        if (showProjectUdp(this, *sync, m_rates, rate)) updateView();
+    });
     auto *keep = file->addAction(QStringLiteral("Сохранить данные"));
     auto *browse = file->addAction(QStringLiteral("Файлы проекта"));
-    auto *save = file->addAction(QStringLiteral("Экспорт JSON"));
-    auto *open = file->addAction(QStringLiteral("Импорт JSON"));
+    auto *save = file->addAction(QStringLiteral("Экспорт JSON / XML"));
+    auto *open = file->addAction(QStringLiteral("Импорт JSON / XML"));
+    auto *compare = file->addAction(QStringLiteral("Сравнить JSON и XML"));
+    connect(compare, &QAction::triggered, this, [this] {
+        QMessageBox::information(this, QStringLiteral("Сравнение форматов"), compareExchangeFormats(m_rates.list()));
+    });
     auto *quit = file->addAction(QStringLiteral("Выход"));
     auto *find = view->addAction(QStringLiteral("Найти"));
     auto *theme = view->addAction(QStringLiteral("Тёмная тема"));
     theme->setCheckable(true);
     auto *about = help->addAction(QStringLiteral("О программе"));
+    auto *system = help->addAction(QStringLiteral("Сведения о системе"));
+    auto *notify = help->addAction(QStringLiteral("Отправить уведомление"));
+    auto *tray = new QSystemTrayIcon(QIcon(QStringLiteral(":/icons/load.svg")), this);
+    tray->setToolTip(QStringLiteral("Конвертер валют"));
+#if defined(Q_OS_WIN)
+    if (!m_preview && QSystemTrayIcon::isSystemTrayAvailable()) tray->show();
+    auto *minimize = view->addAction(QStringLiteral("Свернуть в трей"));
+    connect(minimize, &QAction::triggered, this, [this,tray] {
+        if (tray->isVisible()) hide();
+        else note(QStringLiteral("Системный трей недоступен."));
+    });
+    connect(tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
+        if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) {
+            showNormal(); raise(); activateWindow();
+        }
+    });
+#endif
+    connect(system, &QAction::triggered, this, [this] {
+        QMessageBox::information(this, QStringLiteral("Сведения о системе"), currencyPlatformSummary(m_dir));
+    });
+    connect(notify, &QAction::triggered, this, [this,tray] {
+        currencyNotify(QStringLiteral("Конвертер валют"), QStringLiteral("Приложение готово к работе."), tray);
+        note(QStringLiteral("Проверка уведомления. Если системный способ недоступен, см. журнал."));
+    });
     for (QAction *action : { add, edit, del, load }) bar->addAction(action);
     auto *buttons = new QHBoxLayout;
     form->addRow(buttons);
@@ -168,7 +213,37 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
     autosave->setInterval(60000);
     connect(autosave, &QTimer::timeout, this, [this] { saveLocal(); });
     autosave->start();
-    m_net = new QNetworkAccessManager(this);
+    m_api = new CurrencyApiClient(m_dir, this);
+    connect(loadJson, &QAction::triggered, this, [this] {
+        if (m_loading) { note(QStringLiteral("Загрузка уже идёт.")); return; }
+        m_loading = true;
+        m_spinner->setBusy(true);
+        note(QStringLiteral("Загружаю свежие курсы из JSON API…"));
+        m_api->fetchJson();
+    });
+    connect(m_api, &CurrencyApiClient::ratesReceived, this, [this](const QList<Rate> &rates, bool cached) {
+        m_loading = false;
+        m_spinner->setBusy(false);
+        if (rates.isEmpty() || !m_rates.save(rates)) {
+            const QString error = rates.isEmpty() ? QStringLiteral("Источник не вернул курсы.") : m_rates.error();
+            qWarning().noquote() << error;
+            note(error);
+            return;
+        }
+        updateView();
+        const QString label = cached ? QStringLiteral("Из кэша") : rates.first().source;
+        const QString message = QStringLiteral("%1: сохранено %2 курсов за %3.")
+            .arg(label).arg(rates.size()).arg(dateText(rates.first().date));
+        const QString warning = m_api->lastWarning();
+        if (!warning.isEmpty()) qWarning().noquote() << warning;
+        note(warning.isEmpty() ? message : message + QStringLiteral(" ") + warning);
+    });
+    connect(m_api, &CurrencyApiClient::errorOccurred, this, [this](const QString &message) {
+        m_loading = false;
+        m_spinner->setBusy(false);
+        qWarning().noquote() << message;
+        note(QStringLiteral("Не удалось обновить курсы: %1. Сохранённые курсы доступны.").arg(message));
+    });
     auto *delay = new QTimer(this);
     delay->setSingleShot(true);
     delay->setInterval(160);
@@ -243,6 +318,7 @@ void Window::updateView()
 
 void Window::convert()
 {
+    Q_ASSERT(m_from && m_to && m_date && m_amount);
     if (m_from->count() == 1) {
         m_result->setText(QStringLiteral("Загрузите курсы из ЦБ или добавьте курс вручную."));
         return;

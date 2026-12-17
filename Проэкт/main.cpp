@@ -1,4 +1,5 @@
 #include "window.h"
+#include "currencyservices.h"
 #include <QApplication>
 #include <QAction>
 #include <QDateEdit>
@@ -45,7 +46,9 @@ int main(int argc, char *argv[])
     const bool test = args.contains(QStringLiteral("--check"));
     const int preview = args.indexOf(QStringLiteral("--preview"));
     const bool checkCbr = args.contains(QStringLiteral("--check-cbr"));
-    const bool temporary = test || checkCbr || preview >= 0;
+    const bool checkJsonApi = args.contains(QStringLiteral("--check-json-api"));
+    const bool onlineCheck = checkCbr || checkJsonApi;
+    const bool temporary = test || onlineCheck || preview >= 0;
     const QString previewFont = qEnvironmentVariable("CURRENCY_PREVIEW_FONT");
     if (temporary && !previewFont.isEmpty()) {
         const int font = QFontDatabase::addApplicationFont(previewFont);
@@ -62,7 +65,7 @@ int main(int argc, char *argv[])
         return 1;
     }
     if (test) return check(rates);
-    if ((preview >= 0 && !checkCbr && !rates.save(demoRates())) ||
+    if ((preview >= 0 && !onlineCheck && !rates.save(demoRates())) ||
         (!temporary && !rates.archiveDemo())) {
         if (temporary) qCritical().noquote() << rates.error();
         else QMessageBox::critical(nullptr, QStringLiteral("Ошибка SQLite"), rates.error());
@@ -78,16 +81,18 @@ int main(int argc, char *argv[])
                 QMessageBox::warning(nullptr, QStringLiteral("Хранилище"), rates.error());
         }
     }
+    if (!temporary) installCurrencyLogging(dir);
     Window window(rates, dir, temporary);
     window.show();
-    if (checkCbr) {
-        auto *action = window.findChild<QAction *>(QStringLiteral("loadCbr"));
+    if (onlineCheck) {
+        auto *action = window.findChild<QAction *>(checkJsonApi ? QStringLiteral("loadJsonCbr") : QStringLiteral("loadCbr"));
+        const QString expectedSource = checkJsonApi ? QStringLiteral("cbr-xml-daily.ru (JSON)") : QStringLiteral("ЦБ РФ");
         if (!action) return 1;
         QTimer poll;
-        QObject::connect(&poll, &QTimer::timeout, &window, [&app,&rates,&window,action,preview,&args, second = false]() mutable {
+        QObject::connect(&poll, &QTimer::timeout, &window, [&app,&rates,&window,action,preview,&args,expectedSource,checkJsonApi,second = false]() mutable {
             for (const Rate &rate : rates.list())
-                if (rate.source == QStringLiteral("ЦБ РФ")) {
-                    if (preview >= 0 && args.size() > preview + 1) {
+                if (rate.source == expectedSource) {
+                    if (!checkJsonApi && preview >= 0 && args.size() > preview + 1) {
                         auto *date = window.findChild<QDateEdit *>();
                         const auto list = rates.list(rate.code);
                         if (!second && date) {
@@ -99,7 +104,10 @@ int main(int argc, char *argv[])
                         if (list.size() < 2) continue;
                         if (date) date->setDate(QDate::currentDate());
                         app.exit(window.grab().save(args.at(preview + 1)) ? 0 : 1);
-                    } else app.exit(0);
+                    } else {
+                        qInfo().noquote() << "PASS:" << expectedSource << dateText(rate.date) << rates.list().size();
+                        app.exit(0);
+                    }
                     return;
                 }
         });
