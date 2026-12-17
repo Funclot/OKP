@@ -16,6 +16,8 @@ ctest --test-dir build/linux-release --output-on-failure
 
 ## Результаты сборочной проверки
 
+- Для 1.1: 4 из 4 наборов CTest прошли на Windows и Ubuntu (WSL2), включая тест рисования. Обе Release-сборки из дистрибутивов прошли проверку и запрос к JSON API.
+
 - Для 1.0: 3 из 3 наборов CTest прошли на Windows (Qt 6.12.1, MinGW) и в Ubuntu под WSL (Qt 6.4.2).
 - Оба дистрибутива запускались из `dist`: [Windows](screenshots/windows.png) и [Linux](screenshots/linux.png). При проверке Windows внешний Qt исключался из `PATH`; для Linux `ldd` показал библиотеки Qt из папки `dist/linux/lib`.
 - Отдельная чистая Linux-система без Qt не проверялась. Эти результаты подтверждают запуск собранных комплектов и использование упакованных библиотек в проверенных окружениях.
