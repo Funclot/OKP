@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(Currency VERSION 1.0.0 LANGUAGES CXX)
+project(Currency VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,4 +64,11 @@ if(BUILD_TESTING)
     currency_warnings(currency_services_tests)
     add_test(NAME currency_services_tests COMMAND currency_services_tests)
     set_tests_properties(currency_services_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(currency_chart_tests tests/tst_chart.cpp chart.cpp chart.h rates.cpp rates.h)
+    target_include_directories(currency_chart_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(currency_chart_tests PRIVATE Qt6::Widgets Qt6::Sql Qt6::Test)
+    currency_warnings(currency_chart_tests)
+    add_test(NAME currency_chart_tests COMMAND currency_chart_tests)
+    set_tests_properties(currency_chart_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

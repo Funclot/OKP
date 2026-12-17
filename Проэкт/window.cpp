@@ -100,6 +100,27 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
     chartLayout->addLayout(chartForm);
     m_chart = new Chart(chartArea);
     chartLayout->addWidget(m_chart);
+    auto *drawingTools = new QHBoxLayout;
+    auto *drawingMode = new QComboBox(chartArea);
+    drawingMode->setAccessibleName(QStringLiteral("Инструмент графика"));
+    drawingMode->addItem(QStringLiteral("Выбор точки"));
+    drawingMode->addItem(QStringLiteral("Тренд-линия"));
+    drawingMode->addItem(QStringLiteral("Карандаш"));
+    drawingMode->setToolTip(QStringLiteral("Тренд-линия и карандаш: зажмите левую кнопку и ведите по графику."));
+    auto *undoDrawing = new QPushButton(QStringLiteral("Отменить"), chartArea);
+    auto *clearDrawings = new QPushButton(QStringLiteral("Очистить"), chartArea);
+    undoDrawing->setToolTip(QStringLiteral("Отменить последний рисунок выбранной валюты"));
+    clearDrawings->setToolTip(QStringLiteral("Убрать рисунки выбранной валюты, не удаляя курсы"));
+    drawingTools->addWidget(drawingMode, 1);
+    drawingTools->addWidget(undoDrawing);
+    drawingTools->addWidget(clearDrawings);
+    chartLayout->insertLayout(1, drawingTools);
+    connect(drawingMode, &QComboBox::currentIndexChanged, m_chart, [this](int index) {
+        m_chart->setMode(index == 1 ? Chart::Mode::TrendLine :
+                         index == 2 ? Chart::Mode::Pencil : Chart::Mode::Select);
+    });
+    connect(undoDrawing, &QPushButton::clicked, m_chart, &Chart::undoDrawing);
+    connect(clearDrawings, &QPushButton::clicked, m_chart, &Chart::clearDrawings);
     split->addWidget(m_table);
     split->addWidget(chartArea);
     split->setStretchFactor(0, 1);
