@@ -31,4 +31,5 @@ private:
 class QWidget;
 void showFiles(QWidget *parent, const QString &path);
 bool writeRates(const QString &path, const QList<Rate> &rates, QString &error);
-
+bool writeExchangeFile(const QString &path, const QList<Rate> &rates, QString &error);
+QString compareExchangeFormats(const QList<Rate> &rates);

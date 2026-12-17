@@ -1,5 +1,6 @@
 #include "files.h"
 #include <QThread>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -46,10 +47,58 @@ void Importer::parse(const QString &path)
         if (!m_state->cancelled()) {
             QList<Rate> rates;
             if (file.error() != QFile::NoError) emit errorOccurred(file.errorString());
-            else if (!readJson(data, rates)) emit errorOccurred(QStringLiteral("Неверный формат JSON курсов."));
-            else if (!m_state->cancelled()) { emit progress(100); emit ready(rates); }
+            else {
+                const bool xml = QFileInfo(path).suffix().compare(QStringLiteral("xml"), Qt::CaseInsensitive) == 0;
+                const bool json = QFileInfo(path).suffix().compare(QStringLiteral("json"), Qt::CaseInsensitive) == 0;
+                if (!(xml ? readXml(data, rates) : json && readJson(data, rates)))
+                    emit errorOccurred(QStringLiteral("Неверный формат или повреждённый файл JSON/XML."));
+                else if (!m_state->cancelled()) { emit progress(100); emit ready(rates); }
+            }
         }
     }
     emit finished();
 }
 
+bool writeExchangeFile(const QString &path, const QList<Rate> &rates, QString &error)
+{
+    error.clear();
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix != QStringLiteral("json") && suffix != QStringLiteral("xml")) {
+        error = QStringLiteral("Выберите формат JSON или XML.");
+        return false;
+    }
+    const QByteArray data = suffix == QStringLiteral("xml") ? makeXml(rates) : makeJson(rates);
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
+        error = file.errorString();
+        return false;
+    }
+    return true;
+}
+
+QString compareExchangeFormats(const QList<Rate> &rates)
+{
+    QElapsedTimer timer;
+    timer.start();
+    const QByteArray json = makeJson(rates);
+    const qint64 jsonWrite = timer.nsecsElapsed();
+    timer.restart();
+    const QByteArray xml = makeXml(rates);
+    const qint64 xmlWrite = timer.nsecsElapsed();
+    QList<Rate> restored;
+    timer.restart();
+    if (!readJson(json, restored, true) || restored.size() != rates.size())
+        return QStringLiteral("Ошибка контрольного чтения JSON.");
+    const qint64 jsonRead = timer.nsecsElapsed();
+    timer.restart();
+    if (!readXml(xml, restored, true) || restored.size() != rates.size())
+        return QStringLiteral("Ошибка контрольного чтения XML.");
+    const qint64 xmlRead = timer.nsecsElapsed();
+    return QStringLiteral("Записей: %1\nJSON: %2 байт, запись %3 мкс, чтение %4 мкс."
+                          "\nXML: %5 байт, запись %6 мкс, чтение %7 мкс."
+                          "\n\nJSON: документ из массива объектов (QJsonDocument)."
+                          "\nXML: поток элементов и атрибутов (QXmlStreamReader)."
+                          "\nВремя зависит от объёма данных и компьютера.")
+        .arg(rates.size()).arg(json.size()).arg(jsonWrite / 1000).arg(jsonRead / 1000)
+        .arg(xml.size()).arg(xmlWrite / 1000).arg(xmlRead / 1000);
+}
