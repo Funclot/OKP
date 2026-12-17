@@ -14,6 +14,10 @@ struct Rate {
 // Хранилище курсов: одна строка на дату и код валюты.
 class Rates {
 public:
+    Rates() = default;
+    ~Rates();
+    Rates(const Rates &) = delete;
+    Rates &operator=(const Rates &) = delete;
     bool open(const QString &path);
     bool archiveDemo();
     bool put(const Rate &rate);
@@ -37,3 +41,5 @@ QList<Rate> demoRates();
 QList<Rate> readCbr(const QByteArray &data);
 QByteArray makeJson(const QList<Rate> &rates);
 bool readJson(const QByteArray &data, QList<Rate> &rates, bool keepSource = false);
+QByteArray makeXml(const QList<Rate> &rates);
+bool readXml(const QByteArray &data, QList<Rate> &rates, bool keepSource = false);

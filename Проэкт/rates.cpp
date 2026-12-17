@@ -6,7 +6,9 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
+#include <QUuid>
 #include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 #include <cmath>
 
 QString dateText(const QDate &date) { return date.toString(Qt::ISODate); }
@@ -19,9 +21,25 @@ bool valid(const Rate &rate)
         && std::isfinite(rate.value) && rate.value >= 0.000001 && rate.value <= 10000000;
 }
 
+Rates::~Rates()
+{
+    if (!m_db.isValid()) return;
+    const QString name = m_db.connectionName();
+    m_db.close();
+    m_db = {};
+    QSqlDatabase::removeDatabase(name);
+}
+
 bool Rates::open(const QString &path)
 {
-    m_db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"));
+    if (m_db.isValid()) {
+        const QString name = m_db.connectionName();
+        m_db.close();
+        m_db = {};
+        QSqlDatabase::removeDatabase(name);
+    }
+    m_db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+        QStringLiteral("rates-") + QUuid::createUuid().toString(QUuid::WithoutBraces));
     m_db.setDatabaseName(path);
     if (!m_db.open()) {
         m_error = m_db.lastError().text();
@@ -106,7 +124,24 @@ bool Rates::erase(const Rate &rate)
 bool Rates::edit(const Rate &old, const Rate &rate)
 {
     if (!m_db.transaction()) { m_error = m_db.lastError().text(); return false; }
-    if (erase(old) && put(rate) && m_db.commit()) return true;
+    QSqlQuery query(m_db);
+    if (!valid(rate)) {
+        m_error = QStringLiteral("Некорректный курс");
+        m_db.rollback();
+        return false;
+    }
+    query.prepare(QStringLiteral(
+        "UPDATE rates SET date=?, code=?, value=?, source=? WHERE date=? AND code=?"));
+    query.addBindValue(dateText(rate.date));
+    query.addBindValue(rate.code);
+    query.addBindValue(rate.value);
+    query.addBindValue(rate.source);
+    query.addBindValue(dateText(old.date));
+    query.addBindValue(old.code);
+    const bool ok = query.exec();
+    if (ok && query.numRowsAffected() == 1 && m_db.commit()) return true;
+    m_error = !ok ? query.lastError().text() : query.numRowsAffected() != 1
+        ? QStringLiteral("Исходный курс не найден") : m_db.lastError().text();
     m_db.rollback();
     return false;
 }
@@ -220,6 +255,50 @@ bool readJson(const QByteArray &data, QList<Rate> &rates, bool keepSource)
         if (!valid(rate)) return false;
         rows.append(rate);
     }
+    rates = rows;
+    return true;
+}
+
+QByteArray makeXml(const QList<Rate> &rates)
+{
+    QByteArray data;
+    QXmlStreamWriter xml(&data);
+    xml.setAutoFormatting(true);
+    xml.writeStartDocument();
+    xml.writeStartElement(QStringLiteral("rates"));
+    xml.writeAttribute(QStringLiteral("version"), QStringLiteral("1"));
+    for (const Rate &rate : rates) {
+        xml.writeStartElement(QStringLiteral("rate"));
+        xml.writeAttribute(QStringLiteral("date"), dateText(rate.date));
+        xml.writeAttribute(QStringLiteral("code"), rate.code);
+        xml.writeAttribute(QStringLiteral("value"), QString::number(rate.value, 'g', 17));
+        xml.writeAttribute(QStringLiteral("source"), rate.source);
+        xml.writeEndElement();
+    }
+    xml.writeEndDocument();
+    return data;
+}
+
+bool readXml(const QByteArray &data, QList<Rate> &rates, bool keepSource)
+{
+    QXmlStreamReader xml(data);
+    QList<Rate> rows;
+    if (!xml.readNextStartElement() || xml.name() != QStringLiteral("rates")
+            || xml.attributes().value(QStringLiteral("version")) != QStringLiteral("1")) return false;
+    while (xml.readNextStartElement()) {
+        if (xml.name() != QStringLiteral("rate")) return false;
+        const auto attr = xml.attributes();
+        bool numeric = false;
+        const double value = attr.value(QStringLiteral("value")).toDouble(&numeric);
+        Rate rate{ QDate::fromString(attr.value(QStringLiteral("date")).toString(), Qt::ISODate),
+            attr.value(QStringLiteral("code")).toString(), value, QStringLiteral("Импорт") };
+        if (keepSource && attr.hasAttribute(QStringLiteral("source")))
+            rate.source = attr.value(QStringLiteral("source")).toString();
+        if (!numeric || !valid(rate) || !xml.readElementText().trimmed().isEmpty()) return false;
+        rows.append(rate);
+    }
+    while (!xml.atEnd()) xml.readNext();
+    if (xml.hasError()) return false;
     rates = rows;
     return true;
 }
