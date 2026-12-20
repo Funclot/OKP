@@ -10,8 +10,26 @@
 #include <QPropertyAnimation>
 #include <QSequentialAnimationGroup>
 
+namespace {
+constexpr int SPINNER_SIZE = 24;
+constexpr int SPINNER_ROTATION_MS = 850;
+constexpr int DEGREES_PER_TURN = 360;
+constexpr int QT_ARC_UNITS_PER_DEGREE = 16;
+constexpr int SPINNER_ARC_DEGREES = 245;
+constexpr int SPINNER_ARC_RADIUS = 8;
+constexpr int SPINNER_PEN_WIDTH = 3;
+constexpr int DIALOG_FADE_MS = 170;
+constexpr int TOAST_RIGHT_MARGIN = 12;
+constexpr int TOAST_TOP_MARGIN = 8;
+constexpr int TOAST_ENTER_MS = 200;
+constexpr int TOAST_HOLD_MS = 1400;
+constexpr int TOAST_LEAVE_MS = 230;
+}
+
+// Attach to the editable field only; Qt takes ownership of the filter.
 void NumericFilter::attach(QWidget *spin)
 {
+    if (!spin) return;
     if (auto *edit = spin->findChild<QLineEdit *>())
         edit->installEventFilter(new NumericFilter(edit));
 }
@@ -41,10 +59,10 @@ bool NumericFilter::eventFilter(QObject *watched, QEvent *event)
 Spinner::Spinner(QWidget *parent) : QWidget(parent),
     m_spin(new QPropertyAnimation(this, "angle", this))
 {
-    setFixedSize(24, 24);
+    setFixedSize(SPINNER_SIZE, SPINNER_SIZE);
     m_spin->setStartValue(0);
-    m_spin->setEndValue(360);
-    m_spin->setDuration(850);
+    m_spin->setEndValue(DEGREES_PER_TURN);
+    m_spin->setDuration(SPINNER_ROTATION_MS);
     m_spin->setLoopCount(-1);
     hide();
 }
@@ -57,6 +75,7 @@ void Spinner::setAngle(int next)
     update();
 }
 
+// Stop animation when the indicator is hidden to avoid needless redraws.
 void Spinner::setBusy(bool busy)
 {
     setVisible(busy);
@@ -64,26 +83,28 @@ void Spinner::setBusy(bool busy)
     else m_spin->stop();
 }
 
+// Rotate a short arc around the center without rotating the widget itself.
 void Spinner::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     p.translate(rect().center());
     p.rotate(m_angle);
-    p.setPen(QPen(palette().highlight().color(), 3, Qt::SolidLine, Qt::RoundCap));
-    p.drawArc(QRectF(-8, -8, 16, 16), 0, 245 * 16);
+    p.setPen(QPen(palette().highlight().color(), SPINNER_PEN_WIDTH, Qt::SolidLine, Qt::RoundCap));
+    p.drawArc(QRectF(-SPINNER_ARC_RADIUS, -SPINNER_ARC_RADIUS, 2*SPINNER_ARC_RADIUS, 2*SPINNER_ARC_RADIUS), 0, SPINNER_ARC_DEGREES * QT_ARC_UNITS_PER_DEGREE);
 }
 
 FadeDialog::FadeDialog(QWidget *parent) : QDialog(parent),
     m_fade(new QPropertyAnimation(this, "windowOpacity", this))
 {
-    m_fade->setDuration(170);
+    m_fade->setDuration(DIALOG_FADE_MS);
     m_fade->setEasingCurve(QEasingCurve::InOutQuad);
     connect(m_fade, &QPropertyAnimation::finished, this, [this] {
         if (m_closing) QDialog::done(result());
     });
 }
 
+// Reset state and reveal the dialog after handing the event to Qt.
 void FadeDialog::showEvent(QShowEvent *event)
 {
     QDialog::showEvent(event);
@@ -111,6 +132,7 @@ void FadeDialog::done(int code)
 // Создаёт короткое необязательное уведомление поверх родительского окна.
 void toast(QWidget *parent, const QString &message)
 {
+    if (!parent) return;
     if (auto *old = parent->findChild<QLabel *>(QStringLiteral("toast"), Qt::FindDirectChildrenOnly))
         old->deleteLater();
     auto *label = new QLabel(message, parent);
@@ -121,27 +143,27 @@ void toast(QWidget *parent, const QString &message)
     label->setGraphicsEffect(opacity);
     auto *sequence = new QSequentialAnimationGroup(label);
     auto *enter = new QParallelAnimationGroup;
-    const QPoint target(qMax(0, parent->width() - label->width() - 12), 8);
+    const QPoint target(qMax(0, parent->width() - label->width() - TOAST_RIGHT_MARGIN), TOAST_TOP_MARGIN);
     auto *move = new QPropertyAnimation(label, "pos");
-    move->setDuration(200);
-    move->setStartValue(QPoint(parent->width(), 8));
+    move->setDuration(TOAST_ENTER_MS);
+    move->setStartValue(QPoint(parent->width(), TOAST_TOP_MARGIN));
     move->setEndValue(target);
     move->setEasingCurve(QEasingCurve::OutQuad);
     auto *fade = new QPropertyAnimation(opacity, "opacity");
-    fade->setDuration(200);
+    fade->setDuration(TOAST_ENTER_MS);
     fade->setStartValue(0.0);
     fade->setEndValue(1.0);
     enter->addAnimation(move);
     enter->addAnimation(fade);
     sequence->addAnimation(enter);
-    sequence->addPause(1400);
+    sequence->addPause(TOAST_HOLD_MS);
     auto *leave = new QPropertyAnimation(opacity, "opacity");
-    leave->setDuration(230);
+    leave->setDuration(TOAST_LEAVE_MS);
     leave->setStartValue(1.0);
     leave->setEndValue(0.0);
     sequence->addAnimation(leave);
     QObject::connect(sequence, &QSequentialAnimationGroup::finished, label, &QLabel::deleteLater);
-    label->move(parent->width(), 8);
+    label->move(parent->width(), TOAST_TOP_MARGIN);
     label->show();
     label->raise();
     sequence->start();

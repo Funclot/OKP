@@ -25,6 +25,15 @@
 #include <QProgressBar>
 #include <QVBoxLayout>
 
+namespace {
+constexpr int CURRENCY_CODE_LENGTH = 3;
+constexpr int RATE_INPUT_DECIMALS = 6;
+constexpr double MIN_RATE_INPUT = 0.000001;
+constexpr double MAX_RATE_INPUT = 10000000;
+constexpr int STATUS_DURATION_MS = 9000;
+}
+
+// Map the filtered view index back to the data model before editing or deleting.
 bool Window::selected(Rate &rate) const
 {
     const QModelIndex index = m_table->currentIndex();
@@ -49,11 +58,11 @@ void Window::change(bool edit)
     date->setMaximumDate(QDate::currentDate());
     date->setDisplayFormat(QStringLiteral("dd.MM.yyyy"));
     auto *code = new QLineEdit(edit ? old.code : QStringLiteral("USD"),&dialog);
-    code->setMaxLength(3);
+    code->setMaxLength(CURRENCY_CODE_LENGTH);
     code->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[A-Za-z]{3}")),code));
     auto *value = new QDoubleSpinBox(&dialog);
-    value->setDecimals(6);
-    value->setRange(0.000001,10000000);
+    value->setDecimals(RATE_INPUT_DECIMALS);
+    value->setRange(MIN_RATE_INPUT,MAX_RATE_INPUT);
     value->setValue(edit ? old.value : 1);
     NumericFilter::attach(value);
     layout->addRow(QStringLiteral("Дата:"),date);
@@ -86,6 +95,7 @@ void Window::change(bool edit)
     }
 }
 
+// Confirm deletion before changing SQLite, then refresh visible data.
 void Window::removeRate()
 {
     Rate rate;
@@ -107,6 +117,7 @@ void Window::loadCbr()
     m_api->fetch(m_date->date());
 }
 
+// Choose a format from the dialog and export the current SQLite snapshot.
 void Window::saveFile()
 {
     QDir dir(m_dir);
@@ -167,7 +178,7 @@ void Window::openFile()
 
 void Window::note(const QString &message)
 {
-    statusBar()->showMessage(message,9000);
+    statusBar()->showMessage(message,STATUS_DURATION_MS);
     qInfo().noquote() << message;
 }
 
@@ -180,6 +191,7 @@ void Window::clearRates()
     updateView();
     note(QStringLiteral("Список очищен."));
 }
+// Write the recovery snapshot without reopening or replacing the SQLite database.
 void Window::saveLocal(bool feedback)
 {
     QString error;

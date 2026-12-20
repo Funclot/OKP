@@ -7,6 +7,7 @@
 #include <QUuid>
 
 namespace {
+constexpr int MAX_PORT = 65535;
 constexpr int PACKET_LIMIT = 1400;
 const QString PROTOCOL_VERSION = QStringLiteral("currency-v1");
 }
@@ -69,6 +70,7 @@ quint16 ProjectUdpSync::localPort() const
     return m_chat.localPort();
 }
 
+// Stamp outgoing packets with this instance's identity and message port.
 bool ProjectUdpSync::sendPacket(const QHostAddress &address, quint16 port,
                                 const QString &type, const QString &text)
 {
@@ -104,6 +106,7 @@ void ProjectUdpSync::broadcastHello()
     broadcast(QStringLiteral("hello"));
 }
 
+// Validate the peer and report whether Qt accepted the outgoing datagram.
 bool ProjectUdpSync::sendMessage(const QHostAddress &address, quint16 port, const QString &text)
 {
     if (!isRunning() || !port || address.protocol() != QAbstractSocket::IPv4Protocol ||
@@ -133,7 +136,7 @@ void ProjectUdpSync::readPending(QUdpSocket &socket)
         if (instance == m_instanceId || QUuid(instance).isNull()) continue;
         const auto address = datagram.senderAddress();
         const int senderPort = datagram.senderPort();
-        if (senderPort <= 0 || senderPort > 65535 ||
+        if (senderPort <= 0 || senderPort > MAX_PORT ||
             address.protocol() != QAbstractSocket::IPv4Protocol) continue;
         const auto port = static_cast<quint16>(senderPort);
         const QString key = address.toString() + QLatin1Char(':') + QString::number(port);

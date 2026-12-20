@@ -367,6 +367,7 @@ void Window::updateView()
     m_saveDelay->start();
 }
 
+// Load the effective quotes and calculate through the shared guarded formula.
 void Window::convert()
 {
     Q_ASSERT(m_from && m_to && m_date && m_amount);
@@ -398,6 +399,7 @@ void Window::closeEvent(QCloseEvent *event)
     QMainWindow::closeEvent(event);
 }
 
+// Apply palette changes to existing widgets without reconstructing the UI.
 void Window::setTheme(bool dark)
 {
     m_dark = dark;

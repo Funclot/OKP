@@ -8,9 +8,12 @@
 class ProjectUdpSync final : public QObject {
     Q_OBJECT
 public:
-    explicit ProjectUdpSync(QObject *parent = nullptr, quint16 discoveryPort = 45455);
+    static constexpr quint16 DEFAULT_DISCOVERY_PORT = 45455;
+    static constexpr quint16 DEFAULT_MESSAGE_PORT = 45454;
+    static constexpr int MAX_MESSAGE_LENGTH = 280;
+    explicit ProjectUdpSync(QObject *parent = nullptr, quint16 discoveryPort = DEFAULT_DISCOVERY_PORT);
     ~ProjectUdpSync() override;
-    bool start(quint16 port = 45454);
+    bool start(quint16 port = DEFAULT_MESSAGE_PORT);
     void stop();
     bool isRunning() const;
     quint16 localPort() const;

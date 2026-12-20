@@ -25,6 +25,7 @@ bool RateTableModel::setSearch(const QString &text)
     return applyFilters();
 }
 
+// Apply the source filter together with the existing search, preserving pending edits.
 bool RateTableModel::setSource(Source source)
 {
     if (isDirty()) return false;
@@ -58,6 +59,7 @@ bool RateTableModel::applyFilters()
     return !lastError().isValid();
 }
 
+// Initialize a newly inserted record with valid defaults.
 bool RateTableModel::addRate()
 {
     auto row = record();

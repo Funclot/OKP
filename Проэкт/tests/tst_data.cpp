@@ -16,6 +16,7 @@ Rate rate(const QString &code, double value = 2.5)
 }
 }
 
+// Verifies data normalization, SQLite transactions and exchange files in isolation.
 class DataTest : public QObject {
     Q_OBJECT
 private slots:

@@ -23,6 +23,7 @@ void Importer::parse(const QString &path)
     run(path, {});
 }
 
+// Reuse the parser and persist to SQLite only if the caller supplied a database.
 void Importer::importInto(const QString &path, const QString &databasePath)
 {
     run(path, databasePath);
@@ -82,6 +83,7 @@ void Importer::run(const QString &path, const QString &databasePath)
     emit finished();
 }
 
+// Serialize based on the extension and replace the destination atomically.
 bool writeExchangeFile(const QString &path, const QList<Rate> &rates, QString &error)
 {
     error.clear();
@@ -99,6 +101,7 @@ bool writeExchangeFile(const QString &path, const QList<Rate> &rates, QString &e
     return true;
 }
 
+// Benchmark one pass for each format and report actual serialized byte sizes.
 QString compareExchangeFormats(const QList<Rate> &rates)
 {
     QElapsedTimer timer;

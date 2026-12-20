@@ -52,6 +52,7 @@ bool orangeNear(const QImage &image, int x, int y, int radius = 4)
 }
 }
 
+// Exercises real pointer input and rendering without accessing user data.
 class ChartTest : public QObject {
     Q_OBJECT
 private slots:

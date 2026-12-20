@@ -13,21 +13,32 @@
 #include <QTextEdit>
 
 // Связывает сообщения, соседей и получение курса с временным диалогом.
+namespace {
+constexpr int UDP_DIALOG_WIDTH = 510;
+constexpr int UDP_DIALOG_HEIGHT = 420;
+constexpr int MIN_USER_PORT = 1024;
+constexpr int MAX_PORT = 65535;
+constexpr int DEFAULT_REMOTE_PORT = 45456;
+constexpr int PEER_PORT_ROLE = Qt::UserRole + 1;
+constexpr int RATE_DISPLAY_SIGNIFICANT_DIGITS = 10;
+}
+
+// Run a scoped UDP session and import a quote only after validating its exchange payload.
 bool showProjectUdp(QWidget *parent, ProjectUdpSync &sync, Rates &rates, const Rate &rate)
 {
     QDialog dialog(parent);
     dialog.setWindowTitle(QObject::tr("Обмен по UDP"));
-    dialog.resize(510, 420);
+    dialog.resize(UDP_DIALOG_WIDTH, UDP_DIALOG_HEIGHT);
     auto *form = new QFormLayout(&dialog);
     auto *localPort = new QSpinBox(&dialog);
     auto *remotePort = new QSpinBox(&dialog);
-    for (auto *port : {localPort, remotePort}) port->setRange(1024, 65535);
-    localPort->setValue(45454);
-    remotePort->setValue(45456);
+    for (auto *port : {localPort, remotePort}) port->setRange(MIN_USER_PORT, MAX_PORT);
+    localPort->setValue(ProjectUdpSync::DEFAULT_MESSAGE_PORT);
+    remotePort->setValue(DEFAULT_REMOTE_PORT);
     auto *address = new QLineEdit(QStringLiteral("127.0.0.1"), &dialog);
     auto *peers = new QComboBox(&dialog);
     auto *message = new QLineEdit(&dialog);
-    message->setMaxLength(280);
+    message->setMaxLength(ProjectUdpSync::MAX_MESSAGE_LENGTH);
     auto *events = new QTextEdit(&dialog);
     events->setReadOnly(true);
     auto *start = new QPushButton(QObject::tr("Запустить UDP"), &dialog);
@@ -56,7 +67,7 @@ bool showProjectUdp(QWidget *parent, ProjectUdpSync &sync, Rates &rates, const R
             if (peers->findText(label) >= 0) return;
             const QSignalBlocker blocker(peers);
             peers->addItem(label, host.toString());
-            peers->setItemData(peers->count()-1, port, Qt::UserRole+1);
+            peers->setItemData(peers->count()-1, port, PEER_PORT_ROLE);
             if (peers->count() == 1) {
                 address->setText(host.toString());
                 remotePort->setValue(port);
@@ -71,7 +82,7 @@ bool showProjectUdp(QWidget *parent, ProjectUdpSync &sync, Rates &rates, const R
         [peers,address,remotePort](int index) {
             if (index < 0) return;
             address->setText(peers->itemData(index).toString());
-            remotePort->setValue(peers->itemData(index, Qt::UserRole+1).toInt());
+            remotePort->setValue(peers->itemData(index, PEER_PORT_ROLE).toInt());
         });
     QObject::connect(&sync, &ProjectUdpSync::messageReceived, &dialog,
         [&](const QString &text) {
@@ -88,7 +99,7 @@ bool showProjectUdp(QWidget *parent, ProjectUdpSync &sync, Rates &rates, const R
             receivedRate.source = QObject::tr("UDP");
             acceptRate->setEnabled(true);
             events->append(QObject::tr("Получен курс %1 за %2: %3 RUB за единицу.")
-                .arg(receivedRate.code,dateText(receivedRate.date),QString::number(receivedRate.value,'g',10)));
+                .arg(receivedRate.code,dateText(receivedRate.date),QString::number(receivedRate.value,'g',RATE_DISPLAY_SIGNIFICANT_DIGITS)));
         });
     QObject::connect(acceptRate, &QPushButton::clicked, &dialog, [&] {
         if (!valid(receivedRate)) return;

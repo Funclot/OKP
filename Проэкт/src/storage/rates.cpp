@@ -28,6 +28,7 @@ bool valid(const Rate &rate)
         && !rate.source.trimmed().isEmpty();
 }
 
+// Release this handle before removing its named Qt SQL connection.
 Rates::~Rates()
 {
     if (!m_db.isValid()) return;
@@ -91,6 +92,7 @@ bool Rates::archiveDemo()
     return false;
 }
 
+// Insert or overwrite a validated rate by its date and currency key.
 bool Rates::put(const Rate &rate)
 {
     if (!valid(rate)) { m_error = QStringLiteral("Некорректный курс"); return false; }
@@ -188,6 +190,7 @@ static Rate row(const QSqlQuery &query)
              query.value(2).toDouble(), query.value(3).toString() };
 }
 
+// Find the closest recorded quote on or before the requested date.
 Rate Rates::latest(const QString &code, const QDate &date) const
 {
     if (code == QStringLiteral("RUB")) return { date, code, 1, QStringLiteral("Базовая валюта") };
@@ -215,6 +218,7 @@ QList<Rate> Rates::list(const QString &code, int limit) const
     return rates;
 }
 
+// Supply explicitly labelled sample records only to offline fixtures or tests.
 QList<Rate> demoRates()
 {
     const QString codes[] = { QStringLiteral("USD"), QStringLiteral("EUR"), QStringLiteral("CNY") };

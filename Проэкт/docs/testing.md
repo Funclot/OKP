@@ -24,6 +24,8 @@ ctest --test-dir build/linux-release --output-on-failure
 
 ## Результаты сборочной проверки
 
+В графическом сеансе `Currency --check-notification` проверяет системный маршрут уведомления без записи пользовательских данных. Смотрите уведомление на экране; вывод `Notification requested through OS` означает только успешную передачу запроса системному API, не гарантирует показ. При недоступном API выводится `Notification fallback: log`.
+
 - Для 1.1: 4 из 4 наборов CTest прошли на Windows и Ubuntu (WSL2), включая тест рисования. Обе Release-сборки из дистрибутивов прошли проверку и запрос к JSON API.
 
 - Для 1.0: 3 из 3 наборов CTest прошли на Windows (Qt 6.12.1, MinGW) и в Ubuntu под WSL (Qt 6.4.2).

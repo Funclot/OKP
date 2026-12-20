@@ -15,6 +15,11 @@
 #endif
 
 namespace {
+constexpr int MAX_LOG_TEXT_LENGTH = 4096;
+#if defined(Q_OS_LINUX) && defined(CURRENCY_HAS_DBUS)
+constexpr int DBUS_REPLY_TIMEOUT_MS = 1500;
+constexpr int NOTIFICATION_DISPLAY_MS = 4000;
+#endif
 // Сериализует записи из GUI и фонового потока в одном журнале.
 struct LogState {
     QMutex mutex;
@@ -25,10 +30,11 @@ LogState &logState()
     static LogState state;
     return state;
 }
+// Keep untrusted network and file text in one bounded line of the application log.
 QString cleanLogText(QString text)
 {
     text.replace(QRegularExpression(QStringLiteral("[\\x00-\\x1f\\x7f]+")), QStringLiteral(" "));
-    return text.left(4096);
+    return text.left(MAX_LOG_TEXT_LENGTH);
 }
 // Подключается как единый Qt handler; сохраняет уровень, время и текст.
 void logMessage(QtMsgType type, const QMessageLogContext &, const QString &message)
@@ -53,6 +59,7 @@ void logMessage(QtMsgType type, const QMessageLogContext &, const QString &messa
 }
 }
 
+// Set the destination before installing the process-wide Qt handler.
 void installCurrencyLogging(const QString &appData)
 {
     {
@@ -86,11 +93,11 @@ bool currencyNotify(const QString &title, const QString &message, QSystemTrayIco
         QDBusInterface service(QStringLiteral("org.freedesktop.Notifications"),
              QStringLiteral("/org/freedesktop/Notifications"),
              QStringLiteral("org.freedesktop.Notifications"), bus);
-        service.setTimeout(1500);
+        service.setTimeout(DBUS_REPLY_TIMEOUT_MS);
         if (service.isValid()) {
             const QDBusReply<uint> result = service.call(QStringLiteral("Notify"),
                 QCoreApplication::applicationName(), QVariant::fromValue(uint{0}), QString(),
-                title, message, QStringList(), QVariantMap(), 4000);
+                title, message, QStringList(), QVariantMap(), NOTIFICATION_DISPLAY_MS);
             if (result.isValid()) return true;
         }
     }

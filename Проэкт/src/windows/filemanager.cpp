@@ -28,17 +28,24 @@ bool writeRates(const QString &path, const QList<Rate> &rates, QString &error)
 }
 
 // Показывает только каталог приложения и доступные для него операции с файлами.
+namespace {
+constexpr int FILE_DIALOG_WIDTH = 700;
+constexpr int FILE_DIALOG_HEIGHT = 420;
+constexpr int FILE_NAME_COLUMN_WIDTH = 330;
+}
+
+// Browse application data under the project directory without exposing other roots.
 void showFiles(QWidget *parent, const QString &path)
 {
     FadeDialog dialog(parent);
     dialog.setWindowTitle(QStringLiteral("Файлы проекта"));
-    dialog.resize(700, 420);
+    dialog.resize(FILE_DIALOG_WIDTH, FILE_DIALOG_HEIGHT);
     auto *layout = new QVBoxLayout(&dialog);
     auto *tree = new QTreeView(&dialog);
     auto *model = new QFileSystemModel(tree);
     tree->setModel(model);
     tree->setRootIndex(model->setRootPath(path));
-    tree->setColumnWidth(0, 330);
+    tree->setColumnWidth(0, FILE_NAME_COLUMN_WIDTH);
     tree->setContextMenuPolicy(Qt::CustomContextMenu);
     auto *details = new QLabel(QStringLiteral("Выберите файл."), &dialog);
     details->setWordWrap(true);

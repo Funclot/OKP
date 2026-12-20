@@ -49,6 +49,7 @@ QUrl endpoint(const QTcpServer &server)
 }
 }
 
+// Checks HTTP, UDP and logging against local fixtures.
 class ServicesTest final : public QObject {
     Q_OBJECT
 private slots:

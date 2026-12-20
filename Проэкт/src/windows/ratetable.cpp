@@ -15,11 +15,17 @@
 #include <QVBoxLayout>
 
 // Окно SQLite применяет фильтры и сортировку только к подтверждённым данным.
+namespace {
+constexpr int RATE_TABLE_WIDTH = 780;
+constexpr int RATE_TABLE_HEIGHT = 470;
+}
+
+// Expose SQLite records through a table model with deferred, explicit changes.
 bool showRateTable(QWidget *parent, Rates &rates)
 {
     QDialog dialog(parent);
     dialog.setWindowTitle(QStringLiteral("Курсы в SQLite"));
-    dialog.resize(780, 470);
+    dialog.resize(RATE_TABLE_WIDTH, RATE_TABLE_HEIGHT);
     auto *layout = new QVBoxLayout(&dialog);
     auto *search = new QLineEdit(&dialog);
     search->setPlaceholderText(QStringLiteral("Поиск по коду или дате"));

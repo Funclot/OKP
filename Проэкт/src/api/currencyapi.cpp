@@ -14,6 +14,7 @@
 namespace {
 constexpr int CACHE_LIMIT = 1024 * 1024;
 constexpr int CACHE_LIFETIME_SECONDS = 3600;
+constexpr int API_TIMEOUT_MS = 8000;
 const QString JSON_SOURCE_NAME = QStringLiteral("cbr-xml-daily.ru (JSON)");
 
 // Проверяет дату и нормализует котировки к одной единице валюты.
@@ -59,6 +60,7 @@ bool CurrencyApiClient::Cache::fresh(const QDateTime &now) const
     return age >= 0 && age < CACHE_LIFETIME_SECONDS;
 }
 
+// Give the XML and JSON providers independent cache files.
 QString CurrencyApiClient::cachePath(const QDate &date, bool jsonSource) const
 {
     return QDir(m_appData).filePath((jsonSource ? QStringLiteral("cache/cbr-json-%1.json")
@@ -96,6 +98,7 @@ CurrencyApiClient::Cache CurrencyApiClient::latestCache(bool jsonSource) const
     return latest;
 }
 
+// Replace a cached response atomically so a failed write preserves the previous response.
 bool CurrencyApiClient::writeCache(const QDate &date, const QList<Rate> &rates, bool jsonSource)
 {
     if (!QDir(m_appData).mkpath(QStringLiteral("cache"))) return false;
@@ -146,7 +149,7 @@ void CurrencyApiClient::fetchFrom(const QDate &date, bool jsonSource)
         url.setQuery(query);
     }
     QNetworkRequest request(url);
-    request.setTransferTimeout(8000);
+    request.setTransferTimeout(API_TIMEOUT_MS);
     request.setRawHeader("Accept", jsonSource ? "application/json" : "application/xml, text/xml");
     auto *reply = m_network.get(request);
     connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64 total) {

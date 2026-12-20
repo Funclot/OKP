@@ -10,11 +10,22 @@
 #include <QMessageBox>
 #include <QPixmap>
 #include <QStandardPaths>
+#include <QSystemTrayIcon>
+#include <QIcon>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <cmath>
 
-// Проверяет сборку на временной базе, никогда не используя пользовательские данные.
+namespace {
+constexpr int LIVE_API_CHECK_TIMEOUT_MS = 22000;
+constexpr int LIVE_API_POLL_MS = 150;
+constexpr int CHART_PREVIEW_HISTORY_DAYS = 7;
+constexpr int PREVIEW_FONT_POINTS = 10;
+constexpr int GUI_CHECK_DELAY_MS = 240;
+constexpr int NOTIFICATION_CHECK_EXIT_MS = 5000;
+}
+
+// Smoke-test storage, parsing and conversion against an isolated temporary database.
 static int check(Rates &rates)
 {
     const QByteArray example = "<?xml version=\"1.0\" encoding=\"windows-1251\"?>"
@@ -38,12 +49,24 @@ static int check(Rates &rates)
     return ok ? 0 : 1;
 }
 
+// Choose between normal use, offline smoke tests and isolated live API checks.
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("Currency"));
     app.setOrganizationName(QStringLiteral("CourseQt"));
     const QStringList args = app.arguments();
+    // Probe the OS notification path without opening or modifying user data.
+    if (args.contains(QStringLiteral("--check-notification"))) {
+        QSystemTrayIcon tray(QIcon(QStringLiteral(":/icons/load.svg")));
+        QTimer::singleShot(0, &app, [&app, &tray] {
+            const bool nativeAccepted = currencyNotify(QStringLiteral("Конвертер валют"),
+                QStringLiteral("Проверка уведомления"), &tray);
+            qInfo().noquote() << (nativeAccepted ? "Notification requested through OS" : "Notification fallback: log");
+            QTimer::singleShot(nativeAccepted ? NOTIFICATION_CHECK_EXIT_MS : 0, &app, &QCoreApplication::quit);
+        });
+        return app.exec();
+    }
     const bool test = args.contains(QStringLiteral("--check"));
     const int preview = args.indexOf(QStringLiteral("--preview"));
     const bool checkCbr = args.contains(QStringLiteral("--check-cbr"));
@@ -54,7 +77,7 @@ int main(int argc, char *argv[])
     if (temporary && !previewFont.isEmpty()) {
         const int font = QFontDatabase::addApplicationFont(previewFont);
         const auto names = QFontDatabase::applicationFontFamilies(font);
-        if (!names.isEmpty()) app.setFont(QFont(names.first(),10));
+        if (!names.isEmpty()) app.setFont(QFont(names.first(),PREVIEW_FONT_POINTS));
     }
     QTemporaryDir temp;
     const QString dir = temporary ? temp.path()
@@ -101,7 +124,7 @@ int main(int argc, char *argv[])
                         const auto list = rates.list(rate.code);
                         if (!second && date) {
                             second = true;
-                            date->setDate(QDate::currentDate().addDays(-7));
+                            date->setDate(QDate::currentDate().addDays(-CHART_PREVIEW_HISTORY_DAYS));
                             action->trigger();
                             return;
                         }
@@ -115,13 +138,13 @@ int main(int argc, char *argv[])
                     return;
                 }
         });
-        poll.start(150);
-        QTimer::singleShot(22000, &app, [&app] { app.exit(2); });
+        poll.start(LIVE_API_POLL_MS);
+        QTimer::singleShot(LIVE_API_CHECK_TIMEOUT_MS, &app, [&app] { app.exit(2); });
         QTimer::singleShot(0, action, &QAction::trigger);
         return app.exec();
     }
     if (preview >= 0 && args.size() > preview + 1)
-        QTimer::singleShot(240, &window, [&app, &window, &args, preview] {
+        QTimer::singleShot(GUI_CHECK_DELAY_MS, &window, [&app, &window, &args, preview] {
             app.exit(window.grab().save(args.at(preview+1)) ? 0 : 1);
         });
     return app.exec();
