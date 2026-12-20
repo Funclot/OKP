@@ -10,12 +10,16 @@ set(CMAKE_AUTOUIC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Sql Network Svg)
 
-set(currency_data rates.cpp rates.h files.cpp files.h projectdata.cpp projectdata.h)
-set(currency_ui main.cpp window.cpp window.h actions.cpp items.cpp items.h effects.cpp
-    effects.h filemanager.cpp chart.cpp chart.h icons.qrc currencyservices.cpp currencyservices.h
-    projectui.cpp projectui.h)
+set(currency_includes src/api src/core src/models src/network src/storage src/widgets src/windows)
+set(currency_services src/api/currencyapi.cpp src/api/currencyapi.h src/core/platform.cpp
+    src/core/platform.h src/network/udpsync.cpp src/network/udpsync.h)
+set(currency_data src/storage/rates.cpp src/storage/rates.h src/storage/files.cpp src/storage/files.h src/models/projectdata.cpp src/models/projectdata.h)
+set(currency_ui src/main.cpp src/windows/window.cpp src/windows/window.h src/windows/actions.cpp src/models/items.cpp src/models/items.h src/widgets/effects.cpp
+    src/widgets/effects.h src/windows/filemanager.cpp src/widgets/chart.cpp src/widgets/chart.h resources/resources.qrc ${currency_services}
+    src/windows/projectui.cpp src/windows/projectui.h)
 
 add_executable(Currency ${currency_ui} ${currency_data})
+target_include_directories(Currency PRIVATE ${currency_includes})
 target_link_libraries(Currency PRIVATE Qt6::Widgets Qt6::Sql Qt6::Network Qt6::Svg)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 QUIET COMPONENTS DBus)
@@ -48,14 +52,13 @@ if(BUILD_TESTING)
     set_tests_properties(currency_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     find_package(Qt6 REQUIRED COMPONENTS Test)
     add_executable(currency_data_tests tests/tst_data.cpp ${currency_data})
-    target_include_directories(currency_data_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_include_directories(currency_data_tests PRIVATE ${currency_includes})
     target_link_libraries(currency_data_tests PRIVATE Qt6::Widgets Qt6::Sql Qt6::Test)
     currency_warnings(currency_data_tests)
     add_test(NAME currency_data_tests COMMAND currency_data_tests)
     set_tests_properties(currency_data_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    add_executable(currency_services_tests tests/tst_services.cpp currencyservices.cpp
-                   currencyservices.h rates.cpp rates.h)
-    target_include_directories(currency_services_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_executable(currency_services_tests tests/tst_services.cpp ${currency_services} src/storage/rates.cpp src/storage/rates.h)
+    target_include_directories(currency_services_tests PRIVATE ${currency_includes})
     target_link_libraries(currency_services_tests PRIVATE Qt6::Widgets Qt6::Sql Qt6::Network Qt6::Test)
     if(TARGET Qt6::DBus)
         target_link_libraries(currency_services_tests PRIVATE Qt6::DBus)
@@ -65,8 +68,8 @@ if(BUILD_TESTING)
     add_test(NAME currency_services_tests COMMAND currency_services_tests)
     set_tests_properties(currency_services_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-    add_executable(currency_chart_tests tests/tst_chart.cpp chart.cpp chart.h rates.cpp rates.h)
-    target_include_directories(currency_chart_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_executable(currency_chart_tests tests/tst_chart.cpp src/widgets/chart.cpp src/widgets/chart.h src/storage/rates.cpp src/storage/rates.h)
+    target_include_directories(currency_chart_tests PRIVATE ${currency_includes})
     target_link_libraries(currency_chart_tests PRIVATE Qt6::Widgets Qt6::Sql Qt6::Test)
     currency_warnings(currency_chart_tests)
     add_test(NAME currency_chart_tests COMMAND currency_chart_tests)

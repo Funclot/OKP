@@ -1,5 +1,6 @@
 #include "window.h"
-#include "currencyservices.h"
+#include "currencyapi.h"
+#include "platform.h"
 #include <QApplication>
 #include <QAction>
 #include <QDateEdit>

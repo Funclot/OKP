@@ -1,4 +1,6 @@
-#include "../currencyservices.h"
+#include "currencyapi.h"
+#include "platform.h"
+#include "udpsync.h"
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>

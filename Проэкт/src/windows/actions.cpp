@@ -1,5 +1,5 @@
 #include "window.h"
-#include "currencyservices.h"
+#include "currencyapi.h"
 #include <QDebug>
 #include <QRegularExpressionValidator>
 #include <QSqlError>

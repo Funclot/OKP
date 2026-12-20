@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/">
+        <file>icons/add.svg</file>
+        <file>icons/load.svg</file>
+        <file>images/currency.svg</file>
+        <file>styles/dark.qss</file>
+        <file>translations/currency_en.ts</file>
+    </qresource>
+</RCC>

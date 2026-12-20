@@ -3,7 +3,9 @@
 #include "items.h"
 #include "effects.h"
 #include "files.h"
-#include "currencyservices.h"
+#include "currencyapi.h"
+#include "platform.h"
+#include "udpsync.h"
 #include "projectdata.h"
 #include "projectui.h"
 #include <QThread>
@@ -26,6 +28,8 @@
 #include <QMessageBox>
 #include <QSystemTrayIcon>
 #include <QDir>
+#include <QFile>
+#include <QIcon>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -42,6 +46,7 @@
 Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates), m_dir(dir), m_preview(preview)
 {
     setWindowTitle(QStringLiteral("Конвертер валют"));
+    setWindowIcon(QIcon(QStringLiteral(":/images/currency.svg")));
     resize(940, 720);
     auto *root = new QWidget(this);
     auto *layout = new QVBoxLayout(root);
@@ -368,7 +373,11 @@ void Window::closeEvent(QCloseEvent *event)
 void Window::setTheme(bool dark)
 {
     m_dark = dark;
-    if (!dark) { qApp->setPalette(QApplication::style()->standardPalette()); return; }
+    if (!dark) {
+        qApp->setStyleSheet({});
+        qApp->setPalette(QApplication::style()->standardPalette());
+        return;
+    }
     QPalette p;
     p.setColor(QPalette::Window,QColor("#252930"));
     p.setColor(QPalette::WindowText,Qt::white);
@@ -380,6 +389,9 @@ void Window::setTheme(bool dark)
     p.setColor(QPalette::Highlight,QColor("#2567a8"));
     p.setColor(QPalette::HighlightedText,Qt::white);
     qApp->setPalette(p);
+    QFile style(QStringLiteral(":/styles/dark.qss"));
+    if (style.open(QIODevice::ReadOnly))
+        qApp->setStyleSheet(QString::fromUtf8(style.readAll()));
 }
 
 Window::~Window()

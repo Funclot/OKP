@@ -1,5 +1,5 @@
 #include "projectui.h"
-#include "currencyservices.h"
+#include "udpsync.h"
 #include <QComboBox>
 #include <QDialog>
 #include <QFormLayout>
