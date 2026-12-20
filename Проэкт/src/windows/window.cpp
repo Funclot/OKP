@@ -3,10 +3,12 @@
 #include "items.h"
 #include "effects.h"
 #include "files.h"
+#include "filemanager.h"
+#include "currencycalc.h"
 #include "currencyapi.h"
 #include "platform.h"
 #include "udpsync.h"
-#include "projectdata.h"
+#include "ratetable.h"
 #include "projectui.h"
 #include <QThread>
 #include <QProgressBar>
@@ -19,7 +21,6 @@
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
-#include <QShortcut>
 #include <QDebug>
 #include <QKeySequence>
 #include <QLabel>
@@ -43,11 +44,24 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 
+namespace {
+constexpr int INITIAL_WIDTH = 940;
+constexpr int INITIAL_HEIGHT = 720;
+constexpr int AUTOSAVE_INTERVAL_MS = 60000;
+constexpr int SEARCH_DELAY_MS = 160;
+constexpr int SAVE_DELAY_MS = 350;
+constexpr int CHART_POINT_LIMIT = 30;
+constexpr int PROGRESS_WIDTH = 150;
+constexpr double MAX_AMOUNT = 1000000000.0;
+constexpr double DEFAULT_AMOUNT = 100.0;
+}
+
+// Связывает виджеты с моделями, сетью, SQLite и действиями пользователя.
 Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates), m_dir(dir), m_preview(preview)
 {
     setWindowTitle(QStringLiteral("Конвертер валют"));
     setWindowIcon(QIcon(QStringLiteral(":/images/currency.svg")));
-    resize(940, 720);
+    resize(INITIAL_WIDTH, INITIAL_HEIGHT);
     auto *root = new QWidget(this);
     auto *layout = new QVBoxLayout(root);
     auto *form = new QFormLayout;
@@ -62,10 +76,12 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
     m_date->setCalendarPopup(true);
     m_date->setDisplayFormat(QStringLiteral("dd.MM.yyyy"));
     m_amount = new QDoubleSpinBox(root);
-    m_amount->setRange(0, 1000000000);
-    m_amount->setValue(100);
+    m_amount->setRange(0, MAX_AMOUNT);
+    m_amount->setValue(DEFAULT_AMOUNT);
+    m_amount->setObjectName(QStringLiteral("conversionAmount"));
     NumericFilter::attach(m_amount);
     m_result = new QLabel(root);
+    m_result->setObjectName(QStringLiteral("conversionResult"));
     m_result->setWordWrap(true);
     m_result->setTextInteractionFlags(Qt::TextSelectableByMouse);
     form->addRow(QStringLiteral("Из валюты:"), m_from);
@@ -77,6 +93,7 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
     form->addRow(swap);
 
     m_find = new QLineEdit(root);
+    m_find->setObjectName(QStringLiteral("rateSearch"));
     m_find->setPlaceholderText(QStringLiteral("Поиск по коду, дате или источнику"));
     auto *search = new QHBoxLayout;
     search->addWidget(m_find);
@@ -86,6 +103,7 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
 
     auto *split = new QSplitter(Qt::Vertical, root);
     m_table = new QListView(split);
+    m_table->setObjectName(QStringLiteral("rateView"));
     m_model = new ItemModel(rates, this);
     m_filter = new QSortFilterProxyModel(this);
     m_filter->setSourceModel(m_model);
@@ -168,6 +186,7 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
     });
     auto *quit = file->addAction(QStringLiteral("Выход"));
     auto *find = view->addAction(QStringLiteral("Найти"));
+    find->setObjectName(QStringLiteral("findRateAction"));
     auto *theme = view->addAction(QStringLiteral("Тёмная тема"));
     theme->setCheckable(true);
     auto *about = help->addAction(QStringLiteral("О программе"));
@@ -219,10 +238,10 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
         dialog.exec();
     });
     connect(clear, &QAction::triggered, this, &Window::clearRates);
-    const auto shortcut = [this](const QKeySequence &key, QAction *action) {
-        auto *s = new QShortcut(key, this);
-        s->setContext(Qt::ApplicationShortcut);
-        connect(s, &QShortcut::activated, action, &QAction::trigger);
+    // Сочетания принадлежат пунктам меню и видны пользователю рядом с командами.
+    const auto shortcut = [](QKeySequence::StandardKey key, QAction *action) {
+        action->setShortcuts(key);
+        action->setShortcutContext(Qt::WindowShortcut);
     };
     shortcut(QKeySequence::New, add);
     shortcut(QKeySequence::Save, keep);
@@ -236,7 +255,12 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
     connect(keep, &QAction::triggered, this, [this] { saveLocal(true); });
     connect(browse, &QAction::triggered, this, [this] { showFiles(this, m_dir); });
     auto *autosave = new QTimer(this);
-    autosave->setInterval(60000);
+    autosave->setInterval(AUTOSAVE_INTERVAL_MS);
+    autosave->setObjectName(QStringLiteral("autosaveTimer"));
+    m_saveDelay = new QTimer(this);
+    m_saveDelay->setSingleShot(true);
+    m_saveDelay->setInterval(SAVE_DELAY_MS);
+    connect(m_saveDelay, &QTimer::timeout, this, [this] { saveLocal(); });
     connect(autosave, &QTimer::timeout, this, [this] { saveLocal(); });
     autosave->start();
     m_api = new CurrencyApiClient(m_dir, this);
@@ -272,7 +296,7 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
     });
     auto *delay = new QTimer(this);
     delay->setSingleShot(true);
-    delay->setInterval(160);
+    delay->setInterval(SEARCH_DELAY_MS);
     connect(m_find, &QLineEdit::textChanged, this, [delay] { delay->start(); });
     connect(delay, &QTimer::timeout, this, [this] { m_filter->setFilterFixedString(m_find->text()); });
     connect(add, &QAction::triggered, this, [this] { change(false); });
@@ -292,7 +316,7 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
     for (QComboBox *box : {m_from, m_to})
         connect(box, &QComboBox::currentTextChanged, this, &Window::convert);
     connect(m_chartCode, &QComboBox::currentTextChanged, this, [this](const QString &code) {
-        m_chart->setRates(code, m_rates.list(code,30));
+        m_chart->setRates(code, m_rates.list(code, CHART_POINT_LIMIT));
     });
     connect(m_amount, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &Window::convert);
     connect(m_date, &QDateEdit::dateChanged, this, &Window::convert);
@@ -309,7 +333,7 @@ Window::Window(Rates &rates, const QString &dir, bool preview) : m_rates(rates),
         theme->setChecked(settings.value(QStringLiteral("dark"),false).toBool());
     }
     m_progress = new QProgressBar(this);
-    m_progress->setMaximumWidth(150);
+    m_progress->setMaximumWidth(PROGRESS_WIDTH);
     m_progress->hide();
     statusBar()->addPermanentWidget(m_progress);
     statusBar()->showMessage(m_from->count() == 1
@@ -337,9 +361,10 @@ void Window::updateView()
         else if (box == m_from && !codes.isEmpty()) box->setCurrentIndex(1);
     }
     m_chart->setRates(m_chartCode->currentText(), m_chartCode->count()
-        ? m_rates.list(m_chartCode->currentText(),30) : QList<Rate>{});
+        ? m_rates.list(m_chartCode->currentText(), CHART_POINT_LIMIT) : QList<Rate>{});
     convert();
-    saveLocal();
+    // Серия быстрых операций приводит к одной записи резервной копии.
+    m_saveDelay->start();
 }
 
 void Window::convert()
@@ -351,18 +376,21 @@ void Window::convert()
     }
     const Rate from = m_rates.latest(m_from->currentText(),m_date->date());
     const Rate to = m_rates.latest(m_to->currentText(),m_date->date());
-    if (from.value <= 0 || to.value <= 0) {
+    const auto converted = convertAmount(m_amount->value(), from.value, to.value);
+    if (!converted) {
         m_result->setText(QStringLiteral("Нет курса на эту дату или раньше."));
         return;
     }
     m_result->setText(QStringLiteral("%1 %2  (%3: %4, %5; %2: %6, %7)")
-        .arg(locale().toString(m_amount->value()*from.value/to.value,'f',2),to.code,from.code,
+        .arg(locale().toString(*converted, 'f', 2),to.code,from.code,
              dateText(from.date),from.source,dateText(to.date),to.source));
 }
 
+// Сохраняет геометрию, тему и последнюю резервную копию.
 void Window::closeEvent(QCloseEvent *event)
 {
     if (!m_preview) {
+        if (m_saveDelay && m_saveDelay->isActive()) saveLocal();
         QSettings settings;
         settings.setValue(QStringLiteral("geometry"),saveGeometry());
         settings.setValue(QStringLiteral("dark"),m_dark);
@@ -394,6 +422,7 @@ void Window::setTheme(bool dark)
         qApp->setStyleSheet(QString::fromUtf8(style.readAll()));
 }
 
+// Останавливает активный импорт до разрушения SQLite и виджетов.
 Window::~Window()
 {
     if (m_thread) {

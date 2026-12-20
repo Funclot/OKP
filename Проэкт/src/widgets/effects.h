@@ -6,6 +6,7 @@ class QPropertyAnimation;
 class QCloseEvent;
 class QLabel;
 
+// Фильтрует недопустимые клавиши редактора и подсвечивает фокус мыши.
 class NumericFilter : public QObject {
 public:
     using QObject::QObject;
@@ -14,6 +15,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 };
 
+// Показывает фоновую загрузку без блокировки цикла событий.
 class Spinner : public QWidget {
     Q_OBJECT
     Q_PROPERTY(int angle READ angle WRITE setAngle NOTIFY angleChanged)
@@ -31,6 +33,7 @@ private:
     QPropertyAnimation *m_spin;
 };
 
+// Диалог, который плавно появляется и закрывается.
 class FadeDialog : public QDialog {
 public:
     explicit FadeDialog(QWidget *parent);

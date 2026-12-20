@@ -7,6 +7,7 @@ class Chart;
 class Spinner;
 class ImportState;
 class QThread;
+class QTimer;
 class QProgressBar;
 class QComboBox;
 class QDateEdit;
@@ -45,6 +46,7 @@ private:
     Spinner *m_spinner;
     QProgressBar *m_progress;
     QThread *m_thread = nullptr;
+    QTimer *m_saveDelay = nullptr;
     QSharedPointer<ImportState> m_import;
     QListView *m_table;
     ItemModel *m_model;

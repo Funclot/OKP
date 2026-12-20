@@ -1,4 +1,4 @@
-#include "files.h"
+#include "filemanager.h"
 #include "effects.h"
 #include <QDir>
 #include <QFile>
@@ -27,6 +27,7 @@ bool writeRates(const QString &path, const QList<Rate> &rates, QString &error)
     return true;
 }
 
+// Показывает только каталог приложения и доступные для него операции с файлами.
 void showFiles(QWidget *parent, const QString &path)
 {
     FadeDialog dialog(parent);

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(Currency VERSION 1.1.0 LANGUAGES CXX)
+project(Currency VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,24 +14,38 @@ set(currency_includes src/api src/core src/models src/network src/storage src/wi
 set(currency_services src/api/currencyapi.cpp src/api/currencyapi.h src/core/platform.cpp
     src/core/platform.h src/network/udpsync.cpp src/network/udpsync.h)
 set(currency_data src/storage/rates.cpp src/storage/rates.h src/storage/files.cpp src/storage/files.h src/models/projectdata.cpp src/models/projectdata.h)
-set(currency_ui src/main.cpp src/windows/window.cpp src/windows/window.h src/windows/actions.cpp src/models/items.cpp src/models/items.h src/widgets/effects.cpp
+set(currency_ui src/windows/window.cpp src/windows/window.h src/windows/actions.cpp src/models/items.cpp src/models/items.h src/widgets/effects.cpp
     src/widgets/effects.h src/windows/filemanager.cpp src/widgets/chart.cpp src/widgets/chart.h resources/resources.qrc ${currency_services}
-    src/windows/projectui.cpp src/windows/projectui.h)
+    src/windows/projectui.cpp src/windows/projectui.h src/windows/ratetable.cpp src/windows/ratetable.h)
 
-add_executable(Currency ${currency_ui} ${currency_data})
-target_include_directories(Currency PRIVATE ${currency_includes})
-target_link_libraries(Currency PRIVATE Qt6::Widgets Qt6::Sql Qt6::Network Qt6::Svg)
+add_library(currency_app OBJECT ${currency_ui} ${currency_data})
+target_include_directories(currency_app PUBLIC ${currency_includes})
+target_link_libraries(currency_app PUBLIC Qt6::Widgets Qt6::Sql Qt6::Network Qt6::Svg)
+
+add_executable(Currency src/main.cpp)
+target_link_libraries(Currency PRIVATE currency_app)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Qt6 QUIET COMPONENTS DBus)
     if(TARGET Qt6::DBus)
-        target_link_libraries(Currency PRIVATE Qt6::DBus)
-        target_compile_definitions(Currency PRIVATE CURRENCY_HAS_DBUS)
+        target_link_libraries(currency_app PUBLIC Qt6::DBus)
+        target_compile_definitions(currency_app PRIVATE CURRENCY_HAS_DBUS)
     endif()
     # Resolve bundled Qt libraries relative to the installed executable.
     set_target_properties(Currency PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 endif()
 
+option(CURRENCY_ENABLE_ASAN "Enable AddressSanitizer for Linux verification" OFF)
+if(CURRENCY_ENABLE_ASAN AND NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux"
+        AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
+    message(FATAL_ERROR "CURRENCY_ENABLE_ASAN requires GCC or Clang on Linux")
+endif()
+
 function(currency_warnings target)
+    if(CURRENCY_ENABLE_ASAN)
+        # Non-PIE avoids shadow-memory mapping conflicts in ASan under WSL.
+        target_compile_options(${target} PRIVATE -fsanitize=address -fno-omit-frame-pointer -fno-pie -fPIC)
+        target_link_options(${target} PRIVATE -fsanitize=address -no-pie)
+    endif()
     if(MSVC)
         target_compile_options(${target} PRIVATE /utf-8 /W4)
     else()
@@ -39,6 +53,7 @@ function(currency_warnings target)
     endif()
 endfunction()
 currency_warnings(Currency)
+currency_warnings(currency_app)
 
 if(WIN32)
     install(TARGETS Currency RUNTIME DESTINATION .)
@@ -74,4 +89,10 @@ if(BUILD_TESTING)
     currency_warnings(currency_chart_tests)
     add_test(NAME currency_chart_tests COMMAND currency_chart_tests)
     set_tests_properties(currency_chart_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(currency_window_tests tests/tst_window.cpp)
+    target_link_libraries(currency_window_tests PRIVATE currency_app Qt6::Test)
+    currency_warnings(currency_window_tests)
+    add_test(NAME currency_window_tests COMMAND currency_window_tests)
+    set_tests_properties(currency_window_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

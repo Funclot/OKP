@@ -3,7 +3,9 @@
 #include <QList>
 #include <QSqlDatabase>
 #include <QString>
+#include <functional>
 
+// Одна котировка: цена единицы валюты в рублях на указанную дату.
 struct Rate {
     QDate date;
     QString code;
@@ -21,7 +23,8 @@ public:
     bool open(const QString &path);
     bool archiveDemo();
     bool put(const Rate &rate);
-    bool save(const QList<Rate> &rates);
+    bool save(const QList<Rate> &rates, const std::function<bool()> &cancelled = {});
+    bool clear();
     bool erase(const Rate &rate);
     bool edit(const Rate &old, const Rate &rate);
     bool exists(const Rate &rate) const;

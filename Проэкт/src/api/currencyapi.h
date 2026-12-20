@@ -21,6 +21,7 @@ signals:
     void errorOccurred(QString error);
 
 private:
+    // Файл кэша содержит отметку времени и единую структуру курсов.
     struct Cache {
         QDateTime fetched;
         QList<Rate> rates;

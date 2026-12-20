@@ -3,6 +3,7 @@
 #include <QAbstractListModel>
 #include <QStyledItemDelegate>
 
+// Адаптер списка: читает курсы из SQLite и сохраняет правки делегата.
 class ItemModel : public QAbstractListModel {
 public:
     explicit ItemModel(Rates &rates, QObject *parent);
@@ -17,6 +18,7 @@ private:
     QList<Rate> m_rows;
 };
 
+// Рисует цветную метку и даёт простое поле для редактирования курса.
 class ItemDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;

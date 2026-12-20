@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QMutex>
+#include <QRegularExpression>
 #include <QSysInfo>
 #include <QSystemTrayIcon>
 #include <cstdio>
@@ -14,6 +15,7 @@
 #endif
 
 namespace {
+// Сериализует записи из GUI и фонового потока в одном журнале.
 struct LogState {
     QMutex mutex;
     QString path;
@@ -28,6 +30,7 @@ QString cleanLogText(QString text)
     text.replace(QRegularExpression(QStringLiteral("[\\x00-\\x1f\\x7f]+")), QStringLiteral(" "));
     return text.left(4096);
 }
+// Подключается как единый Qt handler; сохраняет уровень, время и текст.
 void logMessage(QtMsgType type, const QMessageLogContext &, const QString &message)
 {
     const char *level = "INFO";
@@ -67,6 +70,7 @@ QString currencyPlatformSummary(const QString &appData)
         .arg(QSysInfo::prettyProductName(), QDir::toNativeSeparators(appData), QString(QDir::separator()));
 }
 
+// Отправляет через платформенное API; при его отсутствии пишет в журнал.
 bool currencyNotify(const QString &title, const QString &message, QSystemTrayIcon *tray)
 {
 #if defined(Q_OS_WIN)

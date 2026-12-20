@@ -1,5 +1,4 @@
 #include "window.h"
-#include "currencyapi.h"
 #include "platform.h"
 #include <QApplication>
 #include <QAction>
@@ -15,6 +14,7 @@
 #include <QTimer>
 #include <cmath>
 
+// Проверяет сборку на временной базе, никогда не используя пользовательские данные.
 static int check(Rates &rates)
 {
     const QByteArray example = "<?xml version=\"1.0\" encoding=\"windows-1251\"?>"
@@ -59,8 +59,10 @@ int main(int argc, char *argv[])
     QTemporaryDir temp;
     const QString dir = temporary ? temp.path()
         : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const QString databasePath = QDir(dir).filePath(QStringLiteral("rates.sqlite"));
+    const bool restoringBackup = !temporary && !QFile::exists(databasePath);
     Rates rates;
-    if (dir.isEmpty() || !QDir().mkpath(dir) || !rates.open(dir + QStringLiteral("/rates.sqlite"))) {
+    if (dir.isEmpty() || !QDir().mkpath(dir) || !rates.open(databasePath)) {
         if (temporary) qCritical().noquote() << rates.error();
         else QMessageBox::critical(nullptr, QStringLiteral("Ошибка SQLite"), rates.error());
         return 1;
@@ -72,8 +74,9 @@ int main(int argc, char *argv[])
         else QMessageBox::critical(nullptr, QStringLiteral("Ошибка SQLite"), rates.error());
         return 1;
     }
-    if (!temporary) {
-        QFile json(dir + QStringLiteral("/rates.json"));
+    // Существующая SQLite — источник истины, более старый JSON не перезаписывает её.
+    if (restoringBackup) {
+        QFile json(QDir(dir).filePath(QStringLiteral("rates.json")));
         if (json.exists()) {
             QList<Rate> stored;
             if (!json.open(QIODevice::ReadOnly) || !readJson(json.readAll(), stored, true))

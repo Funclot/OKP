@@ -12,6 +12,7 @@
 #include <QSignalBlocker>
 #include <QTextEdit>
 
+// Связывает сообщения, соседей и получение курса с временным диалогом.
 bool showProjectUdp(QWidget *parent, ProjectUdpSync &sync, Rates &rates, const Rate &rate)
 {
     QDialog dialog(parent);

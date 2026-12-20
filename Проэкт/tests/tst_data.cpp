@@ -4,6 +4,8 @@
 
 #include <QFile>
 #include <QSignalSpy>
+#include <QScopeGuard>
+#include <QThread>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -77,6 +79,57 @@ private slots:
         QVERIFY(!db.exists({QDate::currentDate(), QStringLiteral("JPY"), 0.63, QStringLiteral("Вручную")}));
     }
 
+    void filtersAndNumericSorting()
+    {
+        Rates db;
+        QVERIFY(db.open(QStringLiteral(":memory:")));
+        QVERIFY(db.put({QDate::currentDate(), QStringLiteral("USD"), 90, QStringLiteral("ЦБ РФ")}));
+        QVERIFY(db.put({QDate::currentDate(), QStringLiteral("EUR"), 100, QStringLiteral("Вручную")}));
+        RateTableModel model(db);
+        model.sort(2, Qt::DescendingOrder);
+        QCOMPARE(model.index(0, 1).data().toString(), QStringLiteral("EUR"));
+        model.sort(2, Qt::AscendingOrder);
+        QCOMPARE(model.index(0, 1).data().toString(), QStringLiteral("USD"));
+        QVERIFY(model.setSource(RateTableModel::Source::Manual));
+        QCOMPARE(model.rowCount(), 1);
+        QVERIFY(model.setSearch(QStringLiteral("USD")));
+        QCOMPARE(model.rowCount(), 0);
+        QVERIFY(model.setSource(RateTableModel::Source::Bank));
+        QCOMPARE(model.rowCount(), 1);
+        QVERIFY(model.setData(model.index(0, 2), 91.0));
+        model.sort(2, Qt::DescendingOrder);
+        QVERIFY(model.isDirty());
+        QVERIFY(!model.setSource(RateTableModel::Source::All));
+    }
+
+    void asynchronousImportAndReopen()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto source = rate(QStringLiteral("USD"), 92);
+        const QString path = dir.filePath(QStringLiteral("rates.json"));
+        const QString dbPath = dir.filePath(QStringLiteral("rates.sqlite"));
+        QString error;
+        QVERIFY2(writeExchangeFile(path, {source}, error), qPrintable(error));
+        QThread thread;
+        auto *worker = new Importer(QSharedPointer<ImportState>::create());
+        worker->moveToThread(&thread);
+        connect(&thread, &QThread::started, worker, [worker,path,dbPath] { worker->importInto(path, dbPath); });
+        connect(worker, &Importer::finished, &thread, &QThread::quit, Qt::DirectConnection);
+        connect(&thread, &QThread::finished, worker, &Importer::deleteLater);
+        QSignalSpy finished(&thread, &QThread::finished);
+        const auto cleanup = qScopeGuard([&thread] { thread.quit(); thread.wait(); });
+        thread.start();
+        QTRY_COMPARE(finished.size(), 1);
+        Rates db;
+        QVERIFY(db.open(dbPath));
+        QCOMPARE(db.list().size(), 1);
+        QCOMPARE(db.list().first().source, source.source);
+        QCOMPARE(db.list().first().value, source.value);
+        QVERIFY(!db.save({rate(QStringLiteral("USD"), 100)}, [] { return true; }));
+        QCOMPARE(db.list().first().value, source.value);
+    }
+
     void jsonAndXmlRoundTrip()
     {
         const QList<Rate> original{rate(QStringLiteral("JPY"), 0.632512345678901)};
@@ -118,7 +171,7 @@ private slots:
         QCOMPARE(failed.size(), 0);
         const auto restored = qvariant_cast<QList<Rate>>(ready.takeFirst().first());
         QCOMPARE(restored.size(), 1);
-        QCOMPARE(restored.first().source, QStringLiteral("Импорт"));
+        QCOMPARE(restored.first().source, original.first().source);
         importer.parse(dir.filePath(QStringLiteral("missing.xml")));
         QCOMPARE(failed.size(), 1);
     }

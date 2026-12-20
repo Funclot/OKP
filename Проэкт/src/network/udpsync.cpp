@@ -3,17 +3,21 @@
 #include <QJsonObject>
 #include <QNetworkDatagram>
 #include <QNetworkInterface>
+#include <QNetworkProxy>
 #include <QUuid>
 
 namespace {
-constexpr int PacketLimit = 1400;
-const QString Protocol = QStringLiteral("currency-v1");
+constexpr int PACKET_LIMIT = 1400;
+const QString PROTOCOL_VERSION = QStringLiteral("currency-v1");
 }
 
 ProjectUdpSync::ProjectUdpSync(QObject *parent, quint16 discoveryPort)
     : QObject(parent), m_discoveryPort(discoveryPort),
       m_instanceId(QUuid::createUuid().toString(QUuid::WithoutBraces))
 {
+    // Локальные UDP-датаграммы не проходят через системный HTTP-прокси.
+    m_chat.setProxy(QNetworkProxy::NoProxy);
+    m_discovery.setProxy(QNetworkProxy::NoProxy);
     connect(&m_chat, &QUdpSocket::readyRead, this, [this] { readPending(m_chat); });
     connect(&m_discovery, &QUdpSocket::readyRead, this, [this] { readPending(m_discovery); });
 }
@@ -23,6 +27,7 @@ ProjectUdpSync::~ProjectUdpSync()
     stop();
 }
 
+// Привязывает личный порт для чата и общий порт поиска соседей.
 bool ProjectUdpSync::start(quint16 port)
 {
     if (isRunning()) stop();
@@ -45,6 +50,7 @@ bool ProjectUdpSync::start(quint16 port)
     return true;
 }
 
+// Сначала сообщает об уходе, потом освобождает оба сокета.
 void ProjectUdpSync::stop()
 {
     if (isRunning()) broadcast(QStringLiteral("bye"));
@@ -68,12 +74,13 @@ bool ProjectUdpSync::sendPacket(const QHostAddress &address, quint16 port,
 {
     if (!isRunning() || !port || address.protocol() != QAbstractSocket::IPv4Protocol) return false;
     const QByteArray packet = QJsonDocument(QJsonObject{
-        {QStringLiteral("protocol"), Protocol}, {QStringLiteral("instance"), m_instanceId},
+        {QStringLiteral("protocol"), PROTOCOL_VERSION}, {QStringLiteral("instance"), m_instanceId},
         {QStringLiteral("type"), type}, {QStringLiteral("text"), text}
     }).toJson(QJsonDocument::Compact);
-    return packet.size() <= PacketLimit && m_chat.writeDatagram(packet, address, port) == packet.size();
+    return packet.size() <= PACKET_LIMIT && m_chat.writeDatagram(packet, address, port) == packet.size();
 }
 
+// Обходит доступные IPv4-интерфейсы и использует их широковещательный адрес.
 void ProjectUdpSync::broadcast(const QString &type)
 {
     QSet<QHostAddress> targets{QHostAddress(QHostAddress::Broadcast)};
@@ -113,14 +120,15 @@ bool ProjectUdpSync::sendMessage(const QHostAddress &address, quint16 port, cons
     return true;
 }
 
+// Разбирает протокол одного пакета за раз; свои и неизвестные сообщения пропускает.
 void ProjectUdpSync::readPending(QUdpSocket &socket)
 {
     while (socket.hasPendingDatagrams()) {
         const qint64 size = socket.pendingDatagramSize();
-        const QNetworkDatagram datagram = socket.receiveDatagram(PacketLimit);
-        if (!datagram.isValid() || size > PacketLimit) continue;
+        const QNetworkDatagram datagram = socket.receiveDatagram(PACKET_LIMIT);
+        if (!datagram.isValid() || size > PACKET_LIMIT) continue;
         const QJsonObject packet = QJsonDocument::fromJson(datagram.data()).object();
-        if (packet.value(QStringLiteral("protocol")).toString() != Protocol) continue;
+        if (packet.value(QStringLiteral("protocol")).toString() != PROTOCOL_VERSION) continue;
         const QString instance = packet.value(QStringLiteral("instance")).toString();
         if (instance == m_instanceId || QUuid(instance).isNull()) continue;
         const auto address = datagram.senderAddress();

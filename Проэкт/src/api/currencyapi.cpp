@@ -12,10 +12,11 @@
 #include <QUrlQuery>
 
 namespace {
-constexpr int CacheLimit = 1024 * 1024;
-constexpr int LifetimeSeconds = 3600;
-const QString JsonSourceName = QStringLiteral("cbr-xml-daily.ru (JSON)");
+constexpr int CACHE_LIMIT = 1024 * 1024;
+constexpr int CACHE_LIFETIME_SECONDS = 3600;
+const QString JSON_SOURCE_NAME = QStringLiteral("cbr-xml-daily.ru (JSON)");
 
+// Проверяет дату и нормализует котировки к одной единице валюты.
 QList<Rate> parseDailyJson(const QByteArray &body, const QDate &requested)
 {
     QJsonParseError error;
@@ -37,7 +38,7 @@ QList<Rate> parseDailyJson(const QByteArray &body, const QDate &requested)
         const auto quote = row.value(usePrevious ? QStringLiteral("Previous") : QStringLiteral("Value"));
         const QString code = row.value(QStringLiteral("CharCode")).toString();
         if (nominal <= 0 || !quote.isDouble() || code != item.key()) return {};
-        const Rate rate{date, code, quote.toDouble() / nominal, JsonSourceName};
+        const Rate rate{date, code, quote.toDouble() / nominal, JSON_SOURCE_NAME};
         if (!valid(rate)) return {};
         rates.append(rate);
     }
@@ -55,7 +56,7 @@ bool CurrencyApiClient::Cache::fresh(const QDateTime &now) const
 {
     if (rates.isEmpty() || !fetched.isValid()) return false;
     const qint64 age = fetched.secsTo(now);
-    return age >= 0 && age < LifetimeSeconds;
+    return age >= 0 && age < CACHE_LIFETIME_SECONDS;
 }
 
 QString CurrencyApiClient::cachePath(const QDate &date, bool jsonSource) const
@@ -64,10 +65,11 @@ QString CurrencyApiClient::cachePath(const QDate &date, bool jsonSource) const
                                                : QStringLiteral("cache/cbr-%1.json")).arg(dateText(date)));
 }
 
+// Читает только ограниченный корректный снимок из каталога приложения.
 CurrencyApiClient::Cache CurrencyApiClient::readCache(const QDate &date, bool jsonSource) const
 {
     QFile file(cachePath(date, jsonSource));
-    if (!file.open(QIODevice::ReadOnly) || file.size() > CacheLimit) return {};
+    if (!file.open(QIODevice::ReadOnly) || file.size() > CACHE_LIMIT) return {};
     const auto json = QJsonDocument::fromJson(file.readAll()).object();
     if (json.value(QStringLiteral("requested")).toString() != dateText(date)) return {};
     Cache cache;
@@ -78,6 +80,7 @@ CurrencyApiClient::Cache CurrencyApiClient::readCache(const QDate &date, bool js
     return cache;
 }
 
+// Подбирает самый свежий пригодный резервный снимок для источника.
 CurrencyApiClient::Cache CurrencyApiClient::latestCache(bool jsonSource) const
 {
     const QDir dir(QDir(m_appData).filePath(QStringLiteral("cache")));
@@ -115,6 +118,7 @@ void CurrencyApiClient::fetchJson()
     fetchFrom(QDate::currentDate(), true);
 }
 
+// Запрос завершается сигналом; при ошибке показываем сохранённые данные.
 void CurrencyApiClient::fetchFrom(const QDate &date, bool jsonSource)
 {
     if (m_busy) return;
@@ -146,7 +150,7 @@ void CurrencyApiClient::fetchFrom(const QDate &date, bool jsonSource)
     request.setRawHeader("Accept", jsonSource ? "application/json" : "application/xml, text/xml");
     auto *reply = m_network.get(request);
     connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64 total) {
-        if (received > CacheLimit || total > CacheLimit) reply->abort();
+        if (received > CACHE_LIMIT || total > CACHE_LIMIT) reply->abort();
     });
     connect(reply, &QNetworkReply::finished, this, [this, reply, date, cache, jsonSource] {
         reply->deleteLater();
@@ -156,7 +160,7 @@ void CurrencyApiClient::fetchFrom(const QDate &date, bool jsonSource)
         if (reply->error() != QNetworkReply::NoError) error = reply->errorString();
         else {
             const auto body = reply->readAll();
-            if (body.size() <= CacheLimit) rates = jsonSource ? parseDailyJson(body, date) : readCbr(body);
+            if (body.size() <= CACHE_LIMIT) rates = jsonSource ? parseDailyJson(body, date) : readCbr(body);
             if (rates.isEmpty()) error = jsonSource
                 ? QStringLiteral("JSON-сервис вернул неверные данные или недоступную дату.")
                 : QStringLiteral("ЦБ вернул неверный или пустой ответ.");

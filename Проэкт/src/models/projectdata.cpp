@@ -1,18 +1,8 @@
 #include "projectdata.h"
 #include "rates.h"
 
-#include <QAbstractItemView>
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QHeaderView>
-#include <QLabel>
-#include <QLineEdit>
-#include <QMessageBox>
-#include <QPushButton>
 #include <QSqlError>
 #include <QSqlRecord>
-#include <QTableView>
-#include <QVBoxLayout>
 
 RateTableModel::RateTableModel(Rates &rates, QObject *parent)
     : QSqlTableModel(parent, rates.database())
@@ -27,14 +17,44 @@ RateTableModel::RateTableModel(Rates &rates, QObject *parent)
     select();
 }
 
+// Не перестраиваем выборку, пока пользователь редактирует строки.
 bool RateTableModel::setSearch(const QString &text)
 {
     if (isDirty()) return false;
-    QString needle = text.trimmed();
-    needle.replace(QLatin1Char('\''), QStringLiteral("''"));
-    const QString expression = needle.isEmpty() ? QString() :
-        QStringLiteral("instr(lower(code), lower('%1')) > 0 OR instr(date, '%1') > 0").arg(needle);
-    setFilter(expression);
+    m_search = text.trimmed();
+    return applyFilters();
+}
+
+bool RateTableModel::setSource(Source source)
+{
+    if (isDirty()) return false;
+    m_source = source;
+    return applyFilters();
+}
+
+// Смена порядка перечитывает модель; незавершённые правки не теряем.
+void RateTableModel::sort(int column, Qt::SortOrder order)
+{
+    if (!isDirty()) QSqlTableModel::sort(column, order);
+}
+
+bool RateTableModel::applyFilters()
+{
+    QStringList clauses;
+    if (!m_search.isEmpty()) {
+        QString needle = m_search;
+        // Имя столбца фиксировано; кавычка в поиске остаётся символом, а не SQL.
+        needle.replace(QLatin1Char('\''), QStringLiteral("''"));
+        clauses << QStringLiteral("(instr(lower(code), lower('%1')) > 0 OR instr(date, '%1') > 0)").arg(needle);
+    }
+    switch (m_source) {
+    case Source::All: break;
+    case Source::Bank: clauses << QStringLiteral("source = 'ЦБ РФ'"); break;
+    case Source::JsonApi: clauses << QStringLiteral("source = 'cbr-xml-daily.ru (JSON)'"); break;
+    case Source::Manual: clauses << QStringLiteral("source = 'Вручную'"); break;
+    case Source::Other: clauses << QStringLiteral("source NOT IN ('ЦБ РФ','cbr-xml-daily.ru (JSON)','Вручную')"); break;
+    }
+    setFilter(clauses.join(QStringLiteral(" AND ")));
     return !lastError().isValid();
 }
 
@@ -48,6 +68,7 @@ bool RateTableModel::addRate()
     return insertRecord(0, row);
 }
 
+// Проверяем изменённые строки перед SQLite; отказ любого шага откатывает пакет.
 bool RateTableModel::saveChanges(QString &error)
 {
     error.clear();
@@ -85,74 +106,4 @@ bool RateTableModel::saveChanges(QString &error)
     db.rollback();
     select();
     return false;
-}
-
-bool showRateTable(QWidget *parent, Rates &rates)
-{
-    QDialog dialog(parent);
-    dialog.setWindowTitle(QStringLiteral("Курсы в SQLite"));
-    dialog.resize(780, 470);
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *search = new QLineEdit(&dialog);
-    search->setPlaceholderText(QStringLiteral("Поиск по коду или дате"));
-    auto *table = new QTableView(&dialog);
-    auto *model = new RateTableModel(rates, table);
-    if (model->lastError().isValid()) {
-        QMessageBox::warning(parent, QStringLiteral("SQLite"), model->lastError().text());
-        return false;
-    }
-    table->setModel(model);
-    table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setSelectionMode(QAbstractItemView::SingleSelection);
-    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    auto *buttons = new QDialogButtonBox(&dialog);
-    auto *add = buttons->addButton(QStringLiteral("Добавить"), QDialogButtonBox::ActionRole);
-    auto *remove = buttons->addButton(QStringLiteral("Удалить"), QDialogButtonBox::ActionRole);
-    auto *save = buttons->addButton(QStringLiteral("Сохранить"), QDialogButtonBox::ActionRole);
-    auto *undo = buttons->addButton(QStringLiteral("Отменить правки"), QDialogButtonBox::ActionRole);
-    auto *close = buttons->addButton(QStringLiteral("Закрыть"), QDialogButtonBox::RejectRole);
-    auto *help = new QLabel(QStringLiteral("Двойной щелчок редактирует ячейку. Правки вступают в силу после сохранения."), &dialog);
-    help->setWordWrap(true);
-    layout->addWidget(search);
-    layout->addWidget(help);
-    layout->addWidget(table);
-    layout->addWidget(buttons);
-    bool changed = false;
-    auto sync = [&] { search->setEnabled(!model->isDirty()); };
-    QObject::connect(model, &QSqlTableModel::dataChanged, &dialog, sync);
-    QObject::connect(search, &QLineEdit::textChanged, &dialog, [&](const QString &text) {
-        if (!model->setSearch(text))
-            QMessageBox::warning(&dialog, QStringLiteral("SQLite"), model->lastError().text());
-    });
-    QObject::connect(add, &QPushButton::clicked, &dialog, [&] {
-        if (model->addRate()) {
-            const QModelIndex code = model->index(0, 1);
-            table->setCurrentIndex(code);
-            table->edit(code);
-        } else QMessageBox::warning(&dialog, QStringLiteral("SQLite"), model->lastError().text());
-        sync();
-    });
-    QObject::connect(remove, &QPushButton::clicked, &dialog, [&] {
-        const QModelIndex current = table->currentIndex();
-        if (!current.isValid() || QMessageBox::question(&dialog, QStringLiteral("Удаление"),
-                QStringLiteral("Пометить выбранный курс на удаление?")) != QMessageBox::Yes) return;
-        if (!model->removeRow(current.row()))
-            QMessageBox::warning(&dialog, QStringLiteral("SQLite"), model->lastError().text());
-        sync();
-    });
-    QObject::connect(save, &QPushButton::clicked, &dialog, [&] {
-        QString error;
-        if (model->isDirty()) {
-            if (model->saveChanges(error)) changed = true;
-            else QMessageBox::warning(&dialog, QStringLiteral("SQLite"), error);
-        }
-        sync();
-    });
-    QObject::connect(undo, &QPushButton::clicked, &dialog, [&] {
-        model->revertAll();
-        sync();
-    });
-    QObject::connect(close, &QPushButton::clicked, &dialog, &QDialog::reject);
-    dialog.exec();
-    return changed;
 }

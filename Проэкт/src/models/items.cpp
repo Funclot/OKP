@@ -25,9 +25,11 @@ Qt::ItemFlags ItemModel::flags(const QModelIndex &index) const
     return QAbstractListModel::flags(index) | (index.isValid() ? Qt::ItemIsEditable : Qt::NoItemFlags);
 }
 
+// Сначала проверяет ввод и SQLite, только потом меняет строку модели.
 bool ItemModel::setData(const QModelIndex &index, const QVariant &value, int role)
 {
-    if (!index.isValid() || role != Qt::EditRole) return false;
+    if (!index.isValid() || index.model() != this || index.row() < 0 || index.row() >= m_rows.size()
+            || role != Qt::EditRole) return false;
     bool ok = false;
     auto item = m_rows.at(index.row());
     item.value = QLocale().toDouble(value.toString(), &ok);
@@ -47,6 +49,7 @@ void ItemModel::reload()
     endResetModel();
 }
 
+// Сохраняет настройки QPainter, чтобы метка не влияла на соседние строки.
 void ItemDelegate::paint(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &idx) const
 {
     p->save();
@@ -66,10 +69,11 @@ QWidget *ItemDelegate::createEditor(QWidget *parent, const QStyleOptionViewItem 
 
 void ItemDelegate::setEditorData(QWidget *editor, const QModelIndex &index) const
 {
-    static_cast<QLineEdit *>(editor)->setText(index.data(Qt::EditRole).toString());
+    if (auto *line = qobject_cast<QLineEdit *>(editor)) line->setText(index.data(Qt::EditRole).toString());
 }
 
 void ItemDelegate::setModelData(QWidget *editor, QAbstractItemModel *model, const QModelIndex &index) const
 {
-    model->setData(index, static_cast<QLineEdit *>(editor)->text(), Qt::EditRole);
+    if (auto *line = qobject_cast<QLineEdit *>(editor); model && line)
+        model->setData(index, line->text(), Qt::EditRole);
 }

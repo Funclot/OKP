@@ -5,6 +5,7 @@
 #include <QRectF>
 #include <QWidget>
 
+// Рисует исторические котировки и пользовательские линии поверх графика.
 class Chart : public QWidget {
 public:
     enum class Mode { Select, TrendLine, Pencil };
@@ -21,6 +22,7 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
 private:
+    // Преобразует курс и дату в координаты виджета и обратно.
     struct Scale {
         QRectF box;
         qreal firstDay = 0;

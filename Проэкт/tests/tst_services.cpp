@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QSignalSpy>
 #include <QTcpServer>
+#include <QNetworkProxy>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -51,6 +52,12 @@ QUrl endpoint(const QTcpServer &server)
 class ServicesTest final : public QObject {
     Q_OBJECT
 private slots:
+    void initTestCase()
+    {
+        // Эти тесты говорят только с локальными сокетами. Системный прокси не часть проверки.
+        QNetworkProxy::setApplicationProxy(QNetworkProxy::NoProxy);
+    }
+
     void udpExchangesAndReleasesPort()
     {
         QUdpSocket reservation;

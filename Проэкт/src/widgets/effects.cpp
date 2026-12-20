@@ -16,6 +16,7 @@ void NumericFilter::attach(QWidget *spin)
         edit->installEventFilter(new NumericFilter(edit));
 }
 
+// Оставляет разрешённый числовой ввод и системные сочетания клавиш.
 bool NumericFilter::eventFilter(QObject *watched, QEvent *event)
 {
     auto *edit = static_cast<QLineEdit *>(watched);
@@ -94,6 +95,7 @@ void FadeDialog::showEvent(QShowEvent *event)
     m_fade->start();
 }
 
+// Откладывает закрытие до конца анимации, если окно уже видно.
 void FadeDialog::done(int code)
 {
     if (m_closing) return;
@@ -106,6 +108,7 @@ void FadeDialog::done(int code)
     m_fade->start();
 }
 
+// Создаёт короткое необязательное уведомление поверх родительского окна.
 void toast(QWidget *parent, const QString &message)
 {
     if (auto *old = parent->findChild<QLabel *>(QStringLiteral("toast"), Qt::FindDirectChildrenOnly))

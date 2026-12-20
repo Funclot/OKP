@@ -1,22 +1,11 @@
 #include "files.h"
 #include <QThread>
 #include <QElapsedTimer>
-#include <QDir>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
-#include <QDateTime>
-#include <QFileSystemModel>
-#include <QInputDialog>
-#include <QLabel>
-#include <QLineEdit>
-#include <QItemSelectionModel>
-#include <QMenu>
-#include <QMessageBox>
 #include <QSaveFile>
-#include <QTreeView>
-#include <QVBoxLayout>
 
+// Защищает флаг от одновременного изменения потоком GUI и импорта.
 void ImportState::cancel()
 {
     QMutexLocker lock(&m_mutex);
@@ -31,17 +20,38 @@ bool ImportState::cancelled()
 
 void Importer::parse(const QString &path)
 {
+    run(path, {});
+}
+
+void Importer::importInto(const QString &path, const QString &databasePath)
+{
+    run(path, databasePath);
+}
+
+// Ограничение объёма защищает от случайного импорта произвольного большого файла.
+namespace {
+constexpr qint64 MAX_IMPORT_BYTES = 32 * 1024 * 1024;
+constexpr qint64 IMPORT_BLOCK_BYTES = 64 * 1024;
+constexpr int READ_PROGRESS_MAX = 95;
+constexpr int IMPORT_COMPLETE = 100;
+constexpr int NANOSECONDS_PER_MICROSECOND = 1000;
+}
+
+// На потоке импорта отдельное SQLite-соединение; оригинальная модель обновится после commit.
+void Importer::run(const QString &path, const QString &databasePath)
+{
     QFile file(path);
     if (!QFileInfo(path).isFile()) emit errorOccurred(QStringLiteral("Файл не найден."));
     else if (!file.open(QIODevice::ReadOnly)) emit errorOccurred(file.errorString());
+    else if (file.size() > MAX_IMPORT_BYTES) emit errorOccurred(QStringLiteral("Файл больше 32 МиБ."));
     else {
         QByteArray data;
         int previous = -1;
         const qint64 size = qMax<qint64>(1, file.size());
         while (!file.atEnd() && !m_state->cancelled()) {
-            data += file.read(65536);
+            data += file.read(IMPORT_BLOCK_BYTES);
             if (file.error() != QFile::NoError) break;
-            const int percent = int(file.pos() * 95 / size);
+            const int percent = int(file.pos() * READ_PROGRESS_MAX / size);
             if (percent != previous) { emit progress(percent); previous = percent; }
         }
         if (!m_state->cancelled()) {
@@ -50,9 +60,22 @@ void Importer::parse(const QString &path)
             else {
                 const bool xml = QFileInfo(path).suffix().compare(QStringLiteral("xml"), Qt::CaseInsensitive) == 0;
                 const bool json = QFileInfo(path).suffix().compare(QStringLiteral("json"), Qt::CaseInsensitive) == 0;
-                if (!(xml ? readXml(data, rates) : json && readJson(data, rates)))
+                if (!(xml ? readXml(data, rates, true) : json && readJson(data, rates, true)))
                     emit errorOccurred(QStringLiteral("Неверный формат или повреждённый файл JSON/XML."));
-                else if (!m_state->cancelled()) { emit progress(100); emit ready(rates); }
+                else if (!m_state->cancelled()) {
+                    if (databasePath.isEmpty()) {
+                        emit progress(IMPORT_COMPLETE);
+                        emit ready(rates);
+                    } else {
+                        Rates db;
+                        if (!db.open(databasePath) || !db.save(rates, [this] { return m_state->cancelled(); })) {
+                            if (!m_state->cancelled()) emit errorOccurred(db.error());
+                        } else if (!m_state->cancelled()) {
+                            emit progress(IMPORT_COMPLETE);
+                            emit ready(rates);
+                        }
+                    }
+                }
             }
         }
     }
@@ -99,6 +122,6 @@ QString compareExchangeFormats(const QList<Rate> &rates)
                           "\n\nJSON: документ из массива объектов (QJsonDocument)."
                           "\nXML: поток элементов и атрибутов (QXmlStreamReader)."
                           "\nВремя зависит от объёма данных и компьютера.")
-        .arg(rates.size()).arg(json.size()).arg(jsonWrite / 1000).arg(jsonRead / 1000)
-        .arg(xml.size()).arg(xmlWrite / 1000).arg(xmlRead / 1000);
+        .arg(rates.size()).arg(json.size()).arg(jsonWrite / NANOSECONDS_PER_MICROSECOND).arg(jsonRead / NANOSECONDS_PER_MICROSECOND)
+        .arg(xml.size()).arg(xmlWrite / NANOSECONDS_PER_MICROSECOND).arg(xmlRead / NANOSECONDS_PER_MICROSECOND);
 }

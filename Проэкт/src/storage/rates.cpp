@@ -11,6 +11,12 @@
 #include <QXmlStreamWriter>
 #include <cmath>
 
+namespace {
+constexpr double MIN_RATE = 0.000001;
+constexpr double MAX_RATE = 10000000;
+constexpr int ROUND_TRIP_DIGITS = 17;
+}
+
 QString dateText(const QDate &date) { return date.toString(Qt::ISODate); }
 
 bool valid(const Rate &rate)
@@ -18,7 +24,8 @@ bool valid(const Rate &rate)
     static const QRegularExpression code(QStringLiteral("^[A-Z]{3}$"));
     return rate.date.isValid() && rate.date <= QDate::currentDate()
         && code.match(rate.code).hasMatch() && rate.code != QStringLiteral("RUB")
-        && std::isfinite(rate.value) && rate.value >= 0.000001 && rate.value <= 10000000;
+        && std::isfinite(rate.value) && rate.value >= MIN_RATE && rate.value <= MAX_RATE
+        && !rate.source.trimmed().isEmpty();
 }
 
 Rates::~Rates()
@@ -30,6 +37,7 @@ Rates::~Rates()
     QSqlDatabase::removeDatabase(name);
 }
 
+// Создаёт собственное соединение на текущем потоке и инициализирует схему.
 bool Rates::open(const QString &path)
 {
     if (m_db.isValid()) {
@@ -98,16 +106,34 @@ bool Rates::put(const Rate &rate)
 }
 
 // Весь импорт сохраняется как одна операция: при ошибке не остаётся половины файла.
-bool Rates::save(const QList<Rate> &rates)
+bool Rates::save(const QList<Rate> &rates, const std::function<bool()> &cancelled)
 {
     if (!m_db.transaction()) { m_error = m_db.lastError().text(); return false; }
     for (const Rate &rate : rates) {
+        if (cancelled && cancelled()) {
+            m_error = QStringLiteral("Импорт отменён");
+            m_db.rollback();
+            return false;
+        }
         if (!put(rate)) { m_db.rollback(); return false; }
+    }
+    if (cancelled && cancelled()) {
+        m_error = QStringLiteral("Импорт отменён");
+        m_db.rollback();
+        return false;
     }
     if (m_db.commit()) return true;
     m_error = m_db.lastError().text();
     m_db.rollback();
     return false;
+}
+
+bool Rates::clear()
+{
+    QSqlQuery query(m_db);
+    const bool ok = query.exec(QStringLiteral("DELETE FROM rates"));
+    if (!ok) m_error = query.lastError().text();
+    return ok;
 }
 
 bool Rates::erase(const Rate &rate)
@@ -121,6 +147,7 @@ bool Rates::erase(const Rate &rate)
     return ok;
 }
 
+// Меняет первичный ключ в одной транзакции; коллизия оставляет исходную строку.
 bool Rates::edit(const Rate &old, const Rate &rate)
 {
     if (!m_db.transaction()) { m_error = m_db.lastError().text(); return false; }
@@ -173,6 +200,7 @@ Rate Rates::latest(const QString &code, const QDate &date) const
     return {};
 }
 
+// Отдаёт строки в стабильном порядке: сначала свежие даты, потом код.
 QList<Rate> Rates::list(const QString &code, int limit) const
 {
     QSqlQuery query(m_db);
@@ -241,6 +269,7 @@ QByteArray makeJson(const QList<Rate> &rates)
     return QJsonDocument(rows).toJson();
 }
 
+// Собирает временный список: при неверном элементе прежний результат не меняется.
 bool readJson(const QByteArray &data, QList<Rate> &rates, bool keepSource)
 {
     const QJsonDocument doc = QJsonDocument::fromJson(data);
@@ -271,7 +300,7 @@ QByteArray makeXml(const QList<Rate> &rates)
         xml.writeStartElement(QStringLiteral("rate"));
         xml.writeAttribute(QStringLiteral("date"), dateText(rate.date));
         xml.writeAttribute(QStringLiteral("code"), rate.code);
-        xml.writeAttribute(QStringLiteral("value"), QString::number(rate.value, 'g', 17));
+        xml.writeAttribute(QStringLiteral("value"), QString::number(rate.value, 'g', ROUND_TRIP_DIGITS));
         xml.writeAttribute(QStringLiteral("source"), rate.source);
         xml.writeEndElement();
     }
@@ -279,6 +308,7 @@ QByteArray makeXml(const QList<Rate> &rates)
     return data;
 }
 
+// Читает поток XML, не принимая частичный или повреждённый документ.
 bool readXml(const QByteArray &data, QList<Rate> &rates, bool keepSource)
 {
     QXmlStreamReader xml(data);

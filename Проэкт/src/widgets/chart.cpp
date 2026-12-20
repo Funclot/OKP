@@ -11,6 +11,7 @@ Chart::Chart(QWidget *parent) : QWidget(parent)
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 }
 
+// Перестраивает график для валюты, не удаляя её рисунки.
 void Chart::setRates(const QString &code, QList<Rate> rates)
 {
     m_point = -1;
@@ -59,6 +60,7 @@ void Chart::clearDrawings()
     update();
 }
 
+// Разворачивает диапазон дат/курсов и оставляет место для подписей.
 Chart::Scale Chart::scale() const
 {
     const QRectF box = QRectF(rect()).adjusted(68, 34, -22, -32);
@@ -90,6 +92,7 @@ QPointF Chart::Scale::toAnchor(const QPointF &pixel) const
         low + (box.bottom()-y)/box.height()*(high-low) };
 }
 
+// Рисует сетку, котировки и разметку разными цветами.
 void Chart::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
@@ -176,6 +179,7 @@ void Chart::selectPoint(int x)
     update();
 }
 
+// Хранит отметки в координатах данных, а не зависимых от размера пикселях.
 void Chart::updateDrawing(const QPointF &position, const Scale &plot)
 {
     if (!plot.canDraw() || m_preview.isEmpty()) return;
@@ -190,6 +194,7 @@ void Chart::updateDrawing(const QPointF &position, const Scale &plot)
     update();
 }
 
+// Начинает выбор точки либо штрих выбранным инструментом.
 void Chart::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() != Qt::LeftButton) return;

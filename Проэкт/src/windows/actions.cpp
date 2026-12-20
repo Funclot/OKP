@@ -2,7 +2,6 @@
 #include "currencyapi.h"
 #include <QDebug>
 #include <QRegularExpressionValidator>
-#include <QSqlError>
 #include <QDateEdit>
 #include <QDateTime>
 #include <QDialog>
@@ -15,21 +14,15 @@
 #include <QFormLayout>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
-#include <QSaveFile>
-#include <QStandardPaths>
 #include <QStatusBar>
 #include <QListView>
 #include <QSortFilterProxyModel>
 #include "items.h"
 #include "effects.h"
 #include "files.h"
+#include "filemanager.h"
 #include <QThread>
 #include <QProgressBar>
-#include <QSqlQuery>
-#include <QUrlQuery>
 #include <QVBoxLayout>
 
 bool Window::selected(Rate &rate) const
@@ -37,10 +30,13 @@ bool Window::selected(Rate &rate) const
     const QModelIndex index = m_table->currentIndex();
     if (!index.isValid()) return false;
     Q_ASSERT(index.model() == m_filter);
-    rate = m_model->rate(m_filter->mapToSource(index));
-    return true;
+    const auto source = m_filter->mapToSource(index);
+    if (!source.isValid()) return false;
+    rate = m_model->rate(source);
+    return valid(rate);
 }
 
+// Проверяет код, границы курса и уникальность пары дата/валюта перед записью.
 void Window::change(bool edit)
 {
     Rate old;
@@ -114,9 +110,12 @@ void Window::loadCbr()
 void Window::saveFile()
 {
     QDir dir(m_dir);
-    const QString path = QFileDialog::getSaveFileName(this,QStringLiteral("Экспорт"),
-        dir.filePath(QStringLiteral("rates.json")),QStringLiteral("JSON (*.json);;XML (*.xml)"));
+    QString selectedFormat;
+    QString path = QFileDialog::getSaveFileName(this,QStringLiteral("Экспорт"),
+        dir.filePath(QStringLiteral("rates")),QStringLiteral("JSON (*.json);;XML (*.xml)"), &selectedFormat);
     if (path.isEmpty()) return;
+    if (QFileInfo(path).suffix().isEmpty())
+        path += selectedFormat.startsWith(QStringLiteral("XML")) ? QStringLiteral(".xml") : QStringLiteral(".json");
     QString error;
     if (!writeExchangeFile(path, m_rates.list(), error)) {
         qWarning().noquote() << error;
@@ -127,6 +126,7 @@ void Window::saveFile()
     toast(centralWidget(), QStringLiteral("Экспорт выполнен"));
 }
 
+// Передаёт чтение и SQL-транзакцию потоку импорта; GUI получает только результат.
 void Window::openFile()
 {
     if (m_thread) return;
@@ -139,17 +139,17 @@ void Window::openFile()
     m_import = QSharedPointer<ImportState>::create();
     auto *worker = new Importer(m_import);
     auto *thread = m_thread;
+    const QString databasePath = QDir(m_dir).filePath(QStringLiteral("rates.sqlite"));
     worker->moveToThread(thread);
     m_progress->setValue(0);
     m_progress->show();
-    connect(thread, &QThread::started, worker, [worker,path] { worker->parse(path); });
+    connect(thread, &QThread::started, worker, [worker,path,databasePath] { worker->importInto(path, databasePath); });
     connect(worker, &Importer::progress, m_progress, &QProgressBar::setValue, Qt::QueuedConnection);
     connect(worker, &Importer::errorOccurred, this, [this](const QString &error) {
         qWarning().noquote() << error;
         QMessageBox::warning(this, QStringLiteral("Импорт"), error);
     }, Qt::QueuedConnection);
-    connect(worker, &Importer::ready, this, [this](const QList<Rate> &rates) {
-        if (!m_rates.save(rates)) { qWarning().noquote() << m_rates.error(); QMessageBox::warning(this,QStringLiteral("SQLite"),m_rates.error()); return; }
+    connect(worker, &Importer::ready, this, [this](const QList<Rate> &) {
         updateView();
         note(QStringLiteral("Курсы импортированы."));
         toast(centralWidget(), QStringLiteral("Импорт выполнен"));
@@ -171,12 +171,12 @@ void Window::note(const QString &message)
     qInfo().noquote() << message;
 }
 
+// Подтверждение обязательно: пользователь должен явно согласиться на очистку.
 void Window::clearRates()
 {
     if (QMessageBox::question(this, QStringLiteral("Очистка"), QStringLiteral("Удалить все сохранённые курсы?")) != QMessageBox::Yes)
         return;
-    QSqlQuery query(m_rates.database());
-    if (!query.exec(QStringLiteral("DELETE FROM rates"))) { const auto error=query.lastError().text(); qWarning().noquote() << error; QMessageBox::warning(this,QStringLiteral("SQLite"),error); return; }
+    if (!m_rates.clear()) { const auto error=m_rates.error(); qWarning().noquote() << error; QMessageBox::warning(this,QStringLiteral("SQLite"),error); return; }
     updateView();
     note(QStringLiteral("Список очищен."));
 }
